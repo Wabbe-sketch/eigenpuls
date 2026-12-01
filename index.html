@@ -69,6 +69,27 @@ h2{font-family:var(--cond);font-size:18px;font-weight:600;margin:0 0 8px;letter-
 .plan .tl .now{position:absolute;top:3px;width:2px;height:18px;background:#fff;border-radius:1px}
 .plan .tk{display:flex;justify-content:space-between;font-size:10px;color:var(--mute);margin-top:-6px}
 .plan .pn{margin:8px 0 0;font-size:13px;color:var(--mute)}
+:root{--c-m:#ff5577;--c-f:#3fb6c9;--c-o:#ffc53d;--c-l:#e8a87c}
+.cyc{display:block;width:100%;text-align:left;border:0;color:inherit;font:inherit;cursor:pointer;background:linear-gradient(180deg,rgba(255,85,119,.13),rgba(255,85,119,.02) 70%),var(--card,#151515)}
+.cyc:hover{filter:brightness(1.08)}.cyc:focus-visible{outline:2px solid var(--c-m);outline-offset:2px}
+.cyc h2{margin:0 0 12px}.cyc .cols{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px}.cyc .cols p{margin:0;font-size:12px;color:var(--mute)}
+.cyc .cols b{display:block;font-family:var(--cond);font-size:30px;font-weight:600;line-height:1.1;color:var(--ink);white-space:nowrap}.cyc .cols b.ph{font-size:20px;line-height:1.6}
+.cyc .cols div:nth-child(2){text-align:center}.cyc .cols div:nth-child(3){text-align:right}
+.cstrip{display:grid;gap:2px;height:10px;margin:14px 0 2px}.cstrip i{border-radius:2px;display:block}.cstrip i.t{outline:2px solid #fff;outline-offset:1px;border-radius:2px}
+.cyc .pn{margin:8px 0 0;font-size:13px;color:var(--mute)}
+.cycdial{text-align:center}.cycdial svg{width:min(260px,78vw);height:auto;display:block;margin:0 auto}
+.clegend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-size:12px;color:var(--mute);margin:6px 0 12px}.clegend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.cstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:left}.cstats div{background:#141414;border-radius:10px;padding:8px 10px;min-width:0}
+.cstats span{display:block;font-size:12px;color:var(--mute)}.cstats b{display:block;font-family:var(--cond);font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cstats em{font-style:normal;font-size:11px;color:var(--mute)}
+@media (max-width:420px){.cstats{grid-template-columns:repeat(2,1fr)}}
+.cyforms .field{display:block}.cyforms .field label{display:block;margin-bottom:6px}.cyforms input[type=date]{width:100%}
+.mini-step{display:flex;align-items:center;gap:10px}.mini-step span,.mini-step input{flex:1;text-align:center;font-family:var(--cond);font-size:22px;font-weight:600}
+.mini-step input{background:transparent;border:0;border-bottom:1px solid var(--line,#2a2a2a);color:var(--ink);min-width:0;padding:4px 0}
+.step.sm{width:40px;height:40px;font-size:20px}
+.phbars .phb{display:grid;grid-template-columns:104px 1fr 56px 44px;align-items:center;gap:8px;margin:6px 0;font-size:13px}
+.phbars .phb div{height:8px;background:#1d1d1d;border-radius:4px;overflow:hidden}.phbars .phb i{display:block;height:100%;border-radius:4px}
+.phbars .phb b{text-align:right;font-family:var(--cond)}.phbars .phb em{font-style:normal;color:var(--mute);font-size:12px;text-align:right}
+#cyTList li,#cyList li{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .homebar{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 0;min-height:30px}
 .batt{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);background:none;border:0;padding:4px 2px;font:inherit;font-size:13px;cursor:pointer}
 .batt svg{width:22px;height:12px}.batt.low{color:var(--red)}.batt .num{color:var(--ink)}.batt.low .num{color:var(--red)}
@@ -347,6 +368,10 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <div class="tl" aria-hidden="true"><i class="ax"></i><i class="win" id="plWin"></i><i class="lat" id="plLat"></i><i class="bar" id="plBar"></i><i class="now" id="plNow"></i></div>
     <div class="tk" aria-hidden="true"><span>20</span><span>22</span><span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span></div>
     <p class="pn" id="plNote">&nbsp;</p></button>
+  <button class="card cyc hide" id="cycCard" aria-label="Zyklusplan öffnen"><h2>Zyklusplan</h2>
+    <div class="cols"><div><p>Zyklustag</p><b id="cyDay">–</b></div><div><p id="cyPhaseL">Phase</p><b id="cyPhase" class="ph">–</b></div><div><p>Periode ab</p><b id="cyNext">–</b></div></div>
+    <div class="cstrip" id="cyStrip" aria-hidden="true"></div>
+    <p class="pn" id="cyNote">&nbsp;</p></button>
   <div class="card"><h2>Deine Woche</h2><div id="insights"></div></div>
 </section>
 
@@ -370,6 +395,31 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
 </section>
 
 <!-- RECOVERY -->
+<section class="screen" id="s-zyklus">
+  <h1>Zyklusplan</h1>
+  <div class="card cycdial"><button class="info" data-info="cycle" aria-label="Zyklusplan erklärt">i</button>
+    <svg id="cyDial" viewBox="0 0 260 260" role="img" aria-label="Zyklus als Kreis"></svg>
+    <div class="clegend"><span><i style="background:var(--c-m)"></i>Periode</span><span><i style="background:var(--c-f)"></i>Follikelphase</span><span><i style="background:var(--c-o)"></i>Eisprung</span><span><i style="background:var(--c-l)"></i>Lutealphase</span></div>
+    <div class="cstats" id="cyStats"></div>
+    <p class="sub" id="cySrc" style="margin:10px 0 0"></p></div>
+  <div class="cyforms">
+    <div class="card"><h2>Periode eintragen</h2>
+      <div class="field"><label for="cpDate">Erster Tag der Blutung</label><input id="cpDate" type="date"></div>
+      <div class="field"><label>Dauer</label><div class="mini-step"><button class="step sm" id="cpMinus" aria-label="Einen Tag weniger">−</button><span id="cpLen" class="num">5 Tage</span><button class="step sm" id="cpPlus" aria-label="Einen Tag mehr">+</button></div></div>
+      <button class="btn wide" id="cpSave">Periode speichern</button><p class="sub" id="cpMsg" aria-live="polite"></p></div>
+    <div class="card"><h2>Temperatur eintragen</h2>
+      <div class="field"><label for="ctDate">Tag</label><input id="ctDate" type="date"></div>
+      <div class="field"><label for="ctVal">Basaltemperatur<small>morgens vor dem Aufstehen</small></label><div class="mini-step"><button class="step sm" id="ctMinus" aria-label="0,05 Grad weniger">−</button><input id="ctVal" inputmode="decimal" autocomplete="off" class="num"><button class="step sm" id="ctPlus" aria-label="0,05 Grad mehr">+</button></div></div>
+      <button class="btn wide" id="ctSave">Temperatur speichern</button><p class="sub" id="ctMsg" aria-live="polite"></p></div>
+  </div>
+  <div class="card"><h2>Temperatur im Zyklus</h2><div class="chips" id="cyPick" role="group" aria-label="Zyklus wählen"></div>
+    <div class="fig" id="fCycT" style="height:220px"><svg></svg></div><p class="sub" id="cyTNote" style="margin:6px 0 0"></p></div>
+  <div class="card"><h2>HRV über alle Zyklen</h2>
+    <div class="fig" id="fCycH" style="height:220px"><svg></svg></div><p class="sub" style="margin:6px 0 10px">Graue Linien: einzelne Zyklen · weiß: Durchschnitt je Zyklustag · Farbband: Phasen deines Durchschnittszyklus</p>
+    <div class="phbars" id="cyPhBars"></div></div>
+  <div class="card"><h2>Einträge</h2><ul class="list" id="cyList"></ul><button class="linkbtn" id="cyMoreT">Temperaturwerte zeigen</button><ul class="list hide" id="cyTList"></ul></div>
+  <p class="sub" style="margin:4px 6px 16px">Der Zyklusplan ist eine Schätzung, ersetzt keine ärztliche Beratung und ist nicht zur Verhütung oder Familienplanung geeignet.</p>
+</section>
 <section class="screen" id="s-stress">
   <h1>Stress</h1><p class="mute small" id="stDate" style="margin:0">Letzte 24 Stunden</p>
   <div class="card" style="text-align:center"><button class="info" data-info="stress" aria-label="Stress erklärt">i</button>
@@ -774,6 +824,36 @@ var EP = (function(){
     var onset=bed+lat*60e3,asleep=Math.round((wake-onset)/60e3*eff),mid=onset+(wake-onset)/2,om=todMin(onset);
     return {bed:bed,onset:onset,wake:wake,wakeSrc:wakeSrc,need:need,base:Math.round(base),strainAdd:strainAdd,debt:debt,debtAdd:debtAdd,eff:eff,lat:lat,tib:tib,asleep:asleep,
       capped:capped,rest:rest,usual:usual,window:om>=22*60&&om<23*60,late:om>=24*60,midLate:todMin(mid)>=28*60,nights:n.length}}
+
+  /* Zyklusmodell: Kalender (eingetragene Blutungen) + Basaltemperatur (3-über-6-Regel, Sensiplan:
+     drei Werte über den sechs vorherigen, der dritte ≥ 0,2 °C über deren Höchstwert) → Eisprung bestätigt.
+     Lutealphase personal (Median), sonst 13 Tage; Vorhersage = Eisprung + Lutealphase bzw. Start + Ø Zykluslänge. */
+  function dnum(k){var a=k.split("-");return Math.round(Date.UTC(+a[0],+a[1]-1,+a[2])/864e5)}
+  function dkey(n){var d=new Date(n*864e5);return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0")}
+  function tempShift(rd){/* rd: [{n,c}] sortiert, ab Zyklustag 1 */
+    for(var i=6;i+2<rd.length;i++){var low=rd.slice(i-6,i),cov=Math.max.apply(null,low.map(function(x){return x.c}));
+      if(rd[i].c>cov&&rd[i+1].c>cov&&rd[i+2].c>=cov+0.2-1e-9)return{i:i,cover:cov,firstHigh:rd[i].n,ovu:rd[i-1].n}}return null}
+  function cycleModel(o){var per=(o.periods||[]).slice().sort(function(a,b){return dnum(a.d)-dnum(b.d)}),today=dnum(o.today);
+    var temps=(o.temps||[]).map(function(t){return{n:dnum(t.d),c:+t.c}}).filter(function(t){return t.c>34&&t.c<39}).sort(function(a,b){return a.n-b.n});
+    var cycles=per.map(function(p,i){var s=dnum(p.d),e=i+1<per.length?dnum(per[i+1].d):null;return{start:s,end:e,len:e!=null?e-s:null,perLen:Math.max(1,+p.len||5),pid:p.id}});
+    cycles.forEach(function(c){var to=c.end!=null?c.end:today+1,rd=temps.filter(function(t){return t.n>=c.start&&t.n<to});c.temps=rd;var sh=tempShift(rd);
+      if(sh){c.ovu=sh.ovu;c.ovuSrc="temp";c.cover=sh.cover;c.firstHigh=sh.firstHigh;if(c.end!=null)c.luteal=c.end-c.ovu}});
+    var lens=cycles.filter(function(c){return c.len!=null&&c.len>=18&&c.len<=50}).slice(-6).map(function(c){return c.len});
+    var avg=lens.length?Math.round(median(lens)):(+o.defLen||28),sdl=lens.length>=3?sd(lens):null;
+    var lut=cycles.filter(function(c){return c.luteal>=8&&c.luteal<=18}).map(function(c){return c.luteal});var luteal=lut.length?Math.round(median(lut)):13;
+    var perLen=cycles.length?Math.round(median(cycles.slice(-6).map(function(c){return c.perLen}))):(+o.defPer||5);
+    cycles.forEach(function(c){if(c.ovu==null){var L=c.len!=null?c.len:avg;c.ovu=c.start+Math.max(c.perLen+1,L-luteal);c.ovuSrc="est"}});
+    var cur=cycles.length?cycles[cycles.length-1]:null,res={cycles:cycles,avg:avg,sd:sdl,luteal:luteal,lutealPersonal:lut.length>0,perLen:perLen,nLens:lens.length,today:today,cur:null};
+    if(!cur)return res;
+    var day=today-cur.start+1,next,win;
+    if(cur.ovuSrc==="temp"){next=cur.ovu+luteal;win=1}else{next=cur.start+avg;win=sdl!=null?Math.max(1,Math.min(4,Math.round(sdl))):2}
+    while(next<=today-3)next+=avg;/* überfällig: nächste Vorhersage verschieben, erst ab 3 Tagen */
+    var late=today>next+win&&cur.start+avg<today;
+    var ovu=cur.ovuSrc==="temp"?cur.ovu:Math.max(cur.start+cur.perLen+1,next-luteal);
+    res.cur={start:cur.start,day:day,ovu:ovu,ovuSrc:cur.ovuSrc,cover:cur.cover,firstHigh:cur.firstHigh,next:next,lo:next-win,hi:next+win,nextEnd:next+perLen-1,
+      fertile:[ovu-5,ovu+1],len:Math.max(next-cur.start,day),perLen:cur.perLen,late:late,phase:phaseOf(today,cur.start,cur.perLen,ovu),upcoming:[next,next+avg,next+2*avg]};
+    return res}
+  function phaseOf(n,start,perLen,ovu){var d=n-start+1;if(d<=perLen)return"m";if(n<ovu-1)return"f";if(n<=ovu+1)return"o";return"l"}
   function stressBase(rows){var hr=[],ln=[];rows.forEach(function(r){if(r.hr>0)hr.push(r.hr);if(r.ln!=null)ln.push(r.ln)});
     if(hr.length<180)return null;var mh=median(hr),sh=Math.max(4,1.4826*median(hr.map(function(v){return Math.abs(v-mh)})));
     var b={hr:mh,hrSd:sh,n:hr.length};if(ln.length>=120){var ml=median(ln);b.ln=ml;b.lnSd=Math.max(0.15,1.4826*median(ln.map(function(v){return Math.abs(v-ml)})))}return b}
@@ -959,7 +1039,7 @@ var EP = (function(){
     if(!out.length)out.push({tone:"ok",text:"Noch zu wenig Daten. Nach einigen Nächten mit dem Strap erscheinen hier deine Muster."});
     return out;
   }
-  return {sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
+  return {cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
     mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
@@ -990,9 +1070,9 @@ const prof=()=>({sex:S.sex,kg:+S.kg||75,cm:+S.cm||178,age:+S.age||35});
 let AUTO_REST=60;const restHr=()=>+S.rest||AUTO_REST;
 
 /* ---------- IndexedDB ---------- */
-const STORES={hrv_checks:"id",sessions:"id",samples:"sessionId",minutes:"t",rr:"t",sleeps:"id",meta:"k",weights:"id",alarms:"id"};
+const STORES={hrv_checks:"id",sessions:"id",samples:"sessionId",minutes:"t",rr:"t",sleeps:"id",meta:"k",weights:"id",alarms:"id",cycle:"id"};
 const DB=(()=>{let db=null;const mem={};Object.keys(STORES).forEach(k=>mem[k]=[]);
-  const open=()=>new Promise(res=>{try{const r=indexedDB.open("eigenpuls",4);
+  const open=()=>new Promise(res=>{try{const r=indexedDB.open("eigenpuls",5);
     r.onupgradeneeded=()=>{const d=r.result;Object.entries(STORES).forEach(([n,k])=>{if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:k})})};
     r.onsuccess=()=>{db=r.result;res(true)};r.onerror=()=>res(false)}catch(e){res(false)}});
   const tx=(st,mode,fn)=>new Promise((res,rej)=>{const t=db.transaction(st,mode),o=t.objectStore(st),q=fn(o);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)});
@@ -1009,7 +1089,7 @@ const DB=(()=>{let db=null;const mem={};Object.keys(STORES).forEach(k=>mem[k]=[]
 /* ---------- Cloud-Speicher im Claude-Konto (nur im Artefakt) ----------
    Gespiegelt: Gewicht, Wecker, HRV-Checks, Aktivitäten, Nächte, Minutenwerte (je Tag ein Dokument), Einstellungen (ohne API-Key).
    Nicht gespiegelt: Schlag-zu-Schlag-Rohdaten (rr) – zu groß. Konfliktregel: neuester Stand gewinnt (_u). */
-const CLOUD_ST=["weights","alarms","hrv_checks","sessions","sleeps"];
+const CLOUD_ST=["weights","alarms","hrv_checks","sessions","sleeps","cycle"];
 const SYNC_HOOKS={item:[],del:[],min:[]};
 const Cloud=(()=>{let cdb=null,uid=null,q=Promise.resolve(),dayT=null,setT=null;const dirty=new Set(),SIG=new Map();
   const st={state:"off",last:0,err:""};
@@ -1178,6 +1258,7 @@ const INFO={
   steps:["Schritte – Schätzung","<p>Der Strap zählt keine Schritte selbst. Er speichert aber jede Sekunde die Richtung der Schwerkraft am Handgelenk. Eigenpuls erkennt daraus Gehphasen: mindestens 8 zusammenhängende Sekunden mit deutlicher Bewegung. Diese Sekunden werden mit deiner Schrittfrequenz hochgerechnet (Laufen bei starker Bewegung: 160 pro Minute).</p><p>Schritte kommen mit den Strap-Daten – also beim Laden, z. B. morgens oder über „Jetzt Daten laden“ in den Einstellungen. Live-Werte enthalten keine Bewegungsdaten.</p><p><b>Bewegungszeit:</b> Eine Minute zählt als <b>mäßig</b> ab 64 % deiner Max-HF oder ab 100 Schritten pro Minute, als <b>intensiv</b> ab 77 % oder ab 130 Schritten (Intensitätsstufen des American College of Sports Medicine; Schrittfrequenz-Grenzen aus der CADENCE-Adults-Studie). So zählen auch Radfahren oder Krafttraining mit.</p><p><b>WHO-Empfehlung:</b> 150–300 Minuten mäßige oder 75–150 Minuten intensive Bewegung pro Woche – deshalb zählen intensive Minuten doppelt.</p><p><b>Schrittziel:</b> Die 10.000 Schritte stammen ursprünglich aus einer Werbekampagne. Laut einer Meta-Analyse von 15 Kohorten (Lancet Public Health 2022) sinkt das Sterberisiko unter 60 Jahren bis etwa 8.000–10.000 Schritte, ab 60 bis etwa 6.000–8.000 – darüber kaum noch. Ohne eigenes Ziel nimmt Eigenpuls die Untergrenze für dein Alter.</p><p class='mute small'>Eine grobe, experimentelle Schätzung. Kalibriere die Schrittfrequenz in den Einstellungen; bei Radfahren oder Armbewegungen kann sie danebenliegen.</p>"],
   hrvtrend:["HRV-Trend – so wird bewertet","<p>Einzelne Nächte schwanken stark. Sportwissenschaftliche Leitlinien empfehlen deshalb, das <b>7-Tage-Mittel der logarithmierten RMSSD</b> zu beobachten statt einzelner Werte (Plews, Laursen, Buchheit; Australian Institute of Sport).</p><p>Dein <b>Normalbereich</b> ist dein 60-Tage-Mittel ± 0,5 Standardabweichungen – die kleinste Änderung, die als bedeutsam gilt. Liegt der Trend darunter, deutet das auf Stress, Krankheit oder unzureichende Erholung hin; darüber meist auf gute Anpassung.</p><p>Der <b>CV</b> zeigt, wie stark die HRV von Nacht zu Nacht schwankt. Üblich sind 3–13 %. Deutlich höhere Werte sprechen für Unruhe im System, z. B. durch wechselnde Schlafzeiten, Alkohol oder Reisen.</p>"],
   garmin:["Garmin-Abgleich – so funktioniert er","<p><b>Zuordnung:</b> Eigenpuls sucht die Whoop-Daten im Zeitraum deiner Garmin-Einheit – eine aktiv gestartete Whoop-Aktivität oder eine automatisch erkannte (mind. 10 Minuten über 40 % deiner Herzfrequenz-Reserve).</p><p><b>Vergleich:</b> Beide Herzfrequenz-Kurven werden Minute für Minute gegenübergestellt. Ein Zeitversatz der Uhren (bis ± 3 Min.) wird erkannt und ausgeglichen. Angezeigt werden Korrelation, mittlere Abweichung und ob der Whoop systematisch höher oder niedriger misst.</p><p><b>Korrektur:</b> Start und Ende nimmt Eigenpuls von deiner Garmin-Uhr, weil du sie aktiv gestartet hast. Bei der Herzfrequenz bildet „Automatisch“ den Mittelwert, wenn beide höchstens 10 bpm auseinanderliegen; sonst gewinnt der Wert, der besser zu den Nachbarminuten beider Geräte passt – Ausreißer einer Quelle fallen so heraus. Fehlt eine Quelle, füllt die andere die Lücke. Distanz und Kalorien kommen von Garmin.</p><p>Die korrigierte Herzfrequenz ersetzt die Whoop-Werte dieses Zeitraums und fließt in Anstrengung, Kalorien und Bewegungszeit des Tages ein. „Korrektur rückgängig“ stellt die Originaldaten wieder her.</p>"],
+  cycle:["Zyklusplan","<p>Der Zyklusplan rechnet mit zwei Quellen: den eingetragenen Blutungen (Kalender) und deiner täglichen Basaltemperatur.</p><p><b>Temperatur:</b> Nach dem Eisprung hebt Progesteron die Basaltemperatur um etwa 0,2–0,5 °C. Die App nutzt die 3-über-6-Regel (Sensiplan): drei Werte über den sechs vorherigen, der dritte mindestens 0,2 °C über deren Höchstwert. Dann gilt der Eisprung als bestätigt – er war am Tag vor dem ersten hohen Wert.</p><p><b>Vorhersage:</b> Ist der Eisprung bestätigt, folgt die nächste Periode nach deiner persönlichen Lutealphase (sonst 13 Tage). Ohne Bestätigung rechnet die App mit deiner Ø Zykluslänge der letzten 6 Zyklen und gibt ein Zeitfenster an. Fruchtbare Tage: 5 Tage vor bis 1 Tag nach dem Eisprung.</p><p><b>HRV:</b> Studien zeigen, dass die HRV von der Follikel- zur Lutealphase sinkt (Meta-Analyse Schmalenberger 2019) – getrieben vom Progesteron.</p><p>Temperatur am besten jeden Morgen zur gleichen Zeit vor dem Aufstehen messen. Krankheit, Alkohol oder kurze Nächte verfälschen den Wert. Nicht zur Verhütung geeignet.</p>"],
   stress:["Stress (0–3)","<p>Der Stresswert zeigt, wie stark dein Körper gerade aktiviert ist, nach dem Vorbild des WHOOP Stress Monitor: Puls und HRV jeder Minute werden mit deiner persönlichen Basis der letzten 14 Tage verglichen (wach, ohne Bewegung). Höherer Puls und niedrigere HRV als üblich bedeuten mehr Stress.</p><p><b>0–1 niedrig</b> – ruhig, erholt · <b>1–2 mittel</b> – normaler Alltag · <b>2–3 hoch</b> – starke Aktivierung, z. B. Anspannung, Ärger, Koffein, Krankheit.</p><p>Minuten mit Schritten oder während eines Trainings werden nicht bewertet, damit Sport nicht als Stress zählt. Ohne Schlag-zu-Schlag-Daten rechnet die App nur mit dem Puls. Die Werte sind eine eigene Annäherung – WHOOP veröffentlicht seine Formel nicht.</p>"],
   icu:["Garmin automatisch über intervals.icu","<p>Garmin bietet Privatpersonen keine eigene Schnittstelle. intervals.icu ist ein Trainingsdienst, der deine Garmin-Aktivitäten automatisch übernimmt und sie über eine offene Schnittstelle bereitstellt.</p><p>Beim Tippen auf „Aktualisieren“ fragt Eigenpuls dort direkt aus deinem Browser die neuen Einheiten seit dem letzten Abruf ab, lädt ihren Herzfrequenzverlauf und gleicht jede Einheit automatisch mit den Whoop-Daten ab (Einstellung „Automatisch“). Danach siehst du eine Zusammenfassung und kannst jeden Abgleich öffnen oder rückgängig machen.</p><p>Dein API-Schlüssel wird nur in diesem Browser gespeichert und nur an intervals.icu gesendet. Er gibt Lesezugriff auf dein intervals.icu-Konto – gib ihn nicht weiter. In Backups wird er nicht mitgespeichert – auf einem neuen Gerät trägst du ihn einfach neu ein.</p>"],
   coach:["Anstrengungs-Coach","<p>Wie viel Belastung zu deiner Erholung passt: Grüne Recovery → Strain 14–18, gelbe → 10–14, rote → unter 10. Der blaue Bereich markiert dein Ziel, der Balken deinen aktuellen Strain.</p>"]
@@ -1248,20 +1329,20 @@ async function finishSleep(key,sl,mins,prevStrain,final){
 async function backfill(){const t=midnight(Date.now());for(let i=30;i>=1;i--)await computeDay(t-i*D)}
 /* ---------- Routing & Tagesauswahl ---------- */
 let DAY=midnight(Date.now());
-const TABS=["heute","stress","schlaf","recovery","strain","live","check","training","gewicht","verlauf","einstellungen","wecker","abgleich"];
+const TABS=["heute","stress","zyklus","schlaf","recovery","strain","live","check","training","gewicht","verlauf","einstellungen","wecker","abgleich"];
 function route(){let t=(location.hash||"").slice(1);if(!TABS.includes(t))t="heute";
   document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("on",s.id==="s-"+t));
-  const navT=["schlaf","recovery","strain","check","stress"].includes(t)?"heute":t==="abgleich"?"training":t;
+  const navT=["schlaf","recovery","strain","check","stress","zyklus"].includes(t)?"heute":t==="abgleich"?"training":t;
   document.querySelectorAll("nav.tabs a").forEach(a=>{a.classList.toggle("on",a.dataset.t===navT);a.setAttribute("aria-current",a.dataset.t===navT?"page":"false")});
   $("moreBtn").classList.toggle("on",["wecker","einstellungen"].includes(t));
-  ({abgleich:renderCmp,heute:renderHome,gewicht:renderWeight,wecker:renderAlarms,schlaf:renderSleep,recovery:renderRecovery,stress:renderStress,strain:renderStrain,verlauf:renderHistory,training:renderSessions,einstellungen:renderSettings,live:drawLive}[t]||(()=>{}))();
+  ({abgleich:renderCmp,heute:renderHome,gewicht:renderWeight,wecker:renderAlarms,schlaf:renderSleep,recovery:renderRecovery,stress:renderStress,zyklus:renderCycle,strain:renderStrain,verlauf:renderHistory,training:renderSessions,einstellungen:renderSettings,live:drawLive}[t]||(()=>{}))();
   window.scrollTo(0,0)}
 addEventListener("hashchange",route);
 const dayLabel=d0=>{const t=midnight(Date.now());return d0===t?"Heute":d0===t-D?"Gestern":fmtDate(d0,{weekday:"short",day:"numeric",month:"short"})};
 $("dPrev").onclick=()=>{DAY-=D;renderHome()};$("dNext").onclick=()=>{if(DAY<midnight(Date.now())){DAY+=D;renderHome()}};
 
 /* ---------- Heute ---------- */
-async function renderHome(){paintBattery();renderStressCard();renderPlan();const d=await computeDay(DAY);
+async function renderHome(){paintBattery();renderStressCard();renderPlan();renderCycleCard();const d=await computeDay(DAY);
   $("dLabel").textContent=dayLabel(DAY);$("dNext").disabled=DAY>=midnight(Date.now());
   const sl=d.sleep;
   ring($("dSleep"),sl?sl.perf/100:0,sl?C.sleep:C.dim,sl?sl.perf:"–",sl?"%":"");
@@ -1938,6 +2019,91 @@ const qualTxt=c=>!c||!c.n?"ohne Whoop-Daten":c.r>=0.9&&c.mae<=5?"Übereinstimmun
 function showSyncSummary(lines,found){sheet("Aktualisiert",lines.map(l=>"<p>"+esc(l)+"</p>").join("")+(found.length?'<div style="margin-top:12px">'+found.map(s=>'<button class="btn ghost wide" style="margin-top:8px;justify-content:space-between;text-transform:none;letter-spacing:0" data-open="'+esc(s.id)+'"><span>'+esc(s.sport||"Sport")+" · "+esc(fmtDate(s.start,{weekday:"short"}))+" "+fmtTime(s.start)+" · "+Math.round(s.dur/60)+' Min.</span><span class="mute small">'+esc(qualTxt(s.cmp))+'</span></button>').join("")+'</div>':""))}
 $("sheetB").addEventListener("click",e=>{const b=e.target.closest("[data-open]");if(!b)return;const s=SESSIONS.find(x=>x.id===b.dataset.open);$("sheet").classList.remove("on");if(s)openSavedCmp(s)});
 
+/* ---------- Zyklusplan (nur bei „weiblich“) ---------- */
+let CYC={periods:[],temps:[]},CYM=null,CYSEL=null,CPLEN=null;
+const PH={m:["Periode","var(--c-m)","#ff5577"],f:["Follikelphase","var(--c-f)","#3fb6c9"],o:["Eisprung","var(--c-o)","#ffc53d"],l:["Lutealphase","var(--c-l)","#e8a87c"]};
+const cyOn=()=>S.sex==="f";
+async function loadCycle(){const all=await DB.all("cycle");CYC.periods=all.filter(x=>x.type==="p");CYC.temps=all.filter(x=>x.type==="t")}
+function cyModel(){CYM=EP.cycleModel({periods:CYC.periods,temps:CYC.temps,today:EP.dayKey(Date.now()),defLen:28,defPer:5});return CYM}
+const cyDate=(n,o)=>new Date(n*864e5+12*3600e3).toLocaleDateString("de-DE",Object.assign({day:"numeric",month:"short",timeZone:"UTC"},o||{}));
+const cyRange=(a,b)=>a===b?cyDate(a):cyDate(a,{month:new Date(a*864e5).getUTCMonth()===new Date(b*864e5).getUTCMonth()?undefined:"short"}).replace(/\.$/,"")+"–"+cyDate(b);
+function cyIn(n){const d=n-CYM.today;return d===0?"heute":d===1?"morgen":d>0?"in "+d+" Tagen":d===-1?"seit gestern":"seit "+(-d)+" Tagen"}
+async function renderCycleCard(){const card=$("cycCard");card.classList.toggle("hide",!cyOn());if(!cyOn())return;await loadCycle();const m=cyModel(),c=m.cur;
+  if(!c){$("cyDay").textContent="–";$("cyPhase").textContent="–";$("cyPhase").style.color="";$("cyNext").textContent="–";$("cyStrip").innerHTML="";$("cyNote").textContent="Trag den ersten Tag deiner letzten Periode ein – tippe hier.";return}
+  $("cyDay").textContent=c.day;$("cyPhase").textContent=PH[c.phase][0];$("cyPhase").style.color=PH[c.phase][1];
+  $("cyNext").textContent=c.late?"fällig":cyDate(c.next).replace(/\.$/,"");
+  const L=Math.max(c.len,c.day);let h="";for(let d=1;d<=L;d++){const n=c.start+d-1,p=EP.phaseOf(n,c.start,c.perLen,c.ovu),fut=n>m.today;h+='<i style="background:'+PH[p][1]+';opacity:'+(fut?.35:1)+'"'+(n===m.today?' class="t"':'')+'></i>'}
+  $("cyStrip").innerHTML=h;$("cyStrip").style.gridTemplateColumns="repeat("+L+",1fr)";
+  $("cyNote").textContent=(c.late?"Periode wäre seit "+cyDate(c.hi)+" fällig":"Nächste Periode "+cyRange(c.lo,c.hi))+" · Eisprung "+(c.ovuSrc==="temp"?"per Temperatur bestätigt ("+cyDate(c.ovu)+")":(c.ovu===m.today?"voraussichtlich heute":(c.ovu>m.today?"voraussichtlich ":"geschätzt ")+cyDate(c.ovu)))}
+$("cycCard").onclick=()=>{location.hash="#zyklus"};
+function cyDial(m){const c=m.cur,svg=$("cyDial"),cx=130,cy=130,R=104,W=18;if(!c){svg.innerHTML='<circle cx="130" cy="130" r="104" fill="none" stroke="#232323" stroke-width="18"/><text x="130" y="126" text-anchor="middle" fill="#fff" font-size="18" font-weight="600">Noch keine Periode</text><text x="130" y="150" text-anchor="middle" fill="#999" font-size="13">Trag unten den ersten Tag ein</text>';return}
+  const L=Math.max(c.len,c.day),a=d=>(-90+(d-1)/L*360)*Math.PI/180,pt=(ang,r)=>[cx+r*Math.cos(ang),cy+r*Math.sin(ang)];let s="";const gap=L>40?0.6:1.2;
+  for(let d=1;d<=L;d++){const n=c.start+d-1,p=EP.phaseOf(n,c.start,c.perLen,c.ovu),a0=a(d)+gap*Math.PI/360,a1=a(d+1)-gap*Math.PI/360,[x0,y0]=pt(a0,R),[x1,y1]=pt(a1,R);
+    s+='<path d="M'+x0.toFixed(2)+','+y0.toFixed(2)+' A'+R+','+R+' 0 0 1 '+x1.toFixed(2)+','+y1.toFixed(2)+'" stroke="'+PH[p][2]+'" stroke-width="'+W+'" fill="none" opacity="'+(n>m.today?.38:1)+'"/>'}
+  const f0=Math.max(1,c.fertile[0]-c.start+1),f1=Math.min(L,c.fertile[1]-c.start+1);if(f1>=f0){const[x0,y0]=pt(a(f0),R+15),[x1,y1]=pt(a(f1+1),R+15);s+='<path d="M'+x0+','+y0+' A'+(R+15)+','+(R+15)+' 0 '+((f1-f0+1)/L>0.5?1:0)+' 1 '+x1+','+y1+'" stroke="#ffc53d" stroke-width="2" fill="none" stroke-dasharray="2 3"/>'}
+  const tAng=a(c.day+0.5),[tx,ty]=pt(tAng,R);s+='<circle cx="'+tx+'" cy="'+ty+'" r="13" fill="#000" stroke="#fff" stroke-width="3"/>';
+  s+='<text x="130" y="112" text-anchor="middle" fill="#999" font-size="13">Zyklustag</text><text x="130" y="152" text-anchor="middle" fill="#fff" font-size="46" font-weight="600" style="font-family:var(--cond)">'+c.day+'</text><text x="130" y="176" text-anchor="middle" fill="'+PH[c.phase][2]+'" font-size="14" font-weight="600">'+PH[c.phase][0]+'</text>';
+  svg.innerHTML=s}
+function cyTempChart(m){const fig=$("fCycT"),svg=fig.querySelector("svg"),W=fig.clientWidth,H=fig.clientHeight;if(!W)return;svg.setAttribute("viewBox","0 0 "+W+" "+H);
+  const cyc=m.cycles[CYSEL];fig._pts=[];if(!cyc){svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#999" font-size="13" text-anchor="middle">Noch kein Zyklus eingetragen</text>';fig._refresh&&fig._refresh();return}
+  const isCur=CYSEL===m.cycles.length-1,ovu=isCur&&m.cur?m.cur.ovu:cyc.ovu,L=Math.max(cyc.len||(isCur&&m.cur?m.cur.len:m.avg),...cyc.temps.map(t=>t.n-cyc.start+1),20);
+  const vals=cyc.temps.map(t=>t.c);const lo=vals.length?Math.min(...vals)-0.15:36.2,hi=vals.length?Math.max(...vals)+0.15:36.9;
+  const pad={l:40,r:10,t:10,b:22},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b,X=d=>pad.l+(d-0.5)/L*iw,Y=v=>pad.t+(1-(v-lo)/(hi-lo))*ih;let s="";
+  for(let d=1;d<=L;d++){const p=EP.phaseOf(cyc.start+d-1,cyc.start,cyc.perLen,ovu);s+='<rect x="'+(pad.l+(d-1)/L*iw)+'" y="'+pad.t+'" width="'+(iw/L+0.5)+'" height="'+ih+'" fill="'+PH[p][2]+'" opacity=".07"/>'}
+  const step=(hi-lo)>0.8?0.2:0.1;for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)s+='<line x1="'+pad.l+'" x2="'+(W-pad.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#222"/><text x="'+(pad.l-6)+'" y="'+(Y(v)+4)+'" fill="#999" font-size="10" text-anchor="end">'+v.toFixed(1).replace(".",",")+'</text>';
+  for(let d=1;d<=L;d+=(L>35?7:5))s+='<text x="'+X(d)+'" y="'+(H-6)+'" fill="#999" font-size="10" text-anchor="middle">'+d+'</text>';
+  if(cyc.cover!=null)s+='<line x1="'+pad.l+'" x2="'+(W-pad.r)+'" y1="'+Y(cyc.cover)+'" y2="'+Y(cyc.cover)+'" stroke="#ffc53d" stroke-dasharray="4 4" opacity=".8"/><text x="'+(W-pad.r-2)+'" y="'+(Y(cyc.cover)-4)+'" fill="#ffc53d" font-size="10" text-anchor="end">Hilfslinie</text>';
+  const pts=cyc.temps.map(t=>({d:t.n-cyc.start+1,c:t.c,n:t.n}));let path="";pts.forEach((p,i)=>{path+=(i?"L":"M")+X(p.d).toFixed(1)+","+Y(p.c).toFixed(1)});if(path)s+='<path d="'+path+'" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/>';
+  pts.forEach(p=>{const high=cyc.firstHigh!=null&&p.n>=cyc.firstHigh;s+='<circle cx="'+X(p.d)+'" cy="'+Y(p.c)+'" r="3.5" fill="'+(high?"#e8a87c":"#3fb6c9")+'" stroke="#000" stroke-width="1"/>'});
+  if(!pts.length)s+='<text x="'+(pad.l+iw/2)+'" y="'+(pad.t+ih/2)+'" fill="#999" font-size="13" text-anchor="middle">Noch keine Temperatur in diesem Zyklus</text>';
+  svg.innerHTML=s;fig._pts=pts.map(p=>({px:X(p.d),py:Y(p.c),t:"Tag "+p.d+" · "+cyDate(p.n,{weekday:"short"}),v:p.c.toFixed(2).replace(".",",")+" °C",c:"#fff"}));fig._refresh&&fig._refresh();
+  $("cyTNote").textContent=cyc.ovuSrc==="temp"?"Temperaturanstieg ab Zyklustag "+(cyc.firstHigh-cyc.start+1)+" erkannt – Eisprung um Tag "+(cyc.ovu-cyc.start+1)+" ("+cyDate(cyc.ovu)+").":pts.length<9?"Für die Auswertung braucht es mindestens 6 Werte vor und 3 nach dem Anstieg.":"Noch kein Anstieg nach der 3-über-6-Regel erkennbar."}
+function cyHrv(m){const fig=$("fCycH"),svg=fig.querySelector("svg"),W=fig.clientWidth,H=fig.clientHeight;if(!W)return;svg.setAttribute("viewBox","0 0 "+W+" "+H);fig._pts=[];
+  const hrv={};Object.values(SLEEPS).forEach(sl=>{if(sl.hrv!=null){const k=/^\d{4}-\d{2}-\d{2}$/.test(sl.id)?sl.id:EP.dayKey(sl.end);hrv[EP.dnum(k)]=sl.hrv}});
+  const L=Math.max(m.avg,...m.cycles.map(c=>c.len||0).filter(x=>x<=45),20);const series=m.cycles.map((c,ci)=>{const to=c.end!=null?c.end:m.today+1,out=[];for(let n=c.start;n<to;n++)if(hrv[n]!=null)out.push({d:n-c.start+1,v:hrv[n],n,p:EP.phaseOf(n,c.start,c.perLen,ci===m.cycles.length-1&&m.cur?m.cur.ovu:c.ovu)});return out});
+  const all=series.flat();const ph={m:[],f:[],o:[],l:[]};all.forEach(x=>ph[x.p].push(x.v));
+  if(!all.length){svg.innerHTML='<text x="'+W/2+'" y="'+H/2+'" fill="#999" font-size="13" text-anchor="middle">Noch keine HRV-Werte aus Nächten in deinen Zyklen</text>';$("cyPhBars").innerHTML="";fig._refresh&&fig._refresh();return}
+  const lo=Math.max(0,Math.min(...all.map(x=>x.v))-5),hi=Math.max(...all.map(x=>x.v))+5,pad={l:34,r:10,t:16,b:22},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b,X=d=>pad.l+(d-0.5)/L*iw,Y=v=>pad.t+(1-(v-lo)/(hi-lo))*ih;let s="";
+  const ovA=m.avg-m.luteal;for(let d=1;d<=L;d++){const p=d<=m.perLen?"m":d<ovA-1?"f":d<=ovA+1?"o":"l";s+='<rect x="'+(pad.l+(d-1)/L*iw)+'" y="'+(pad.t-8)+'" width="'+(iw/L+0.5)+'" height="4" fill="'+PH[p][2]+'"/>'}
+  const st=(hi-lo)>60?20:10;for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)s+='<line x1="'+pad.l+'" x2="'+(W-pad.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#222"/><text x="'+(pad.l-6)+'" y="'+(Y(v)+4)+'" fill="#999" font-size="10" text-anchor="end">'+v+'</text>';
+  for(let d=1;d<=L;d+=(L>35?7:5))s+='<text x="'+X(d)+'" y="'+(H-6)+'" fill="#999" font-size="10" text-anchor="middle">'+d+'</text>';
+  series.forEach((sr,i)=>{if(sr.length<2)return;const cur=i===series.length-1;s+='<path d="'+sr.map((x,j)=>(j?"L":"M")+X(x.d).toFixed(1)+","+Y(x.v).toFixed(1)).join("")+'" fill="none" stroke="'+(cur?"#0099ff":"#555")+'" stroke-width="'+(cur?1.8:1)+'" opacity="'+(cur?1:.7)+'"/>'});
+  const byD={};all.forEach(x=>(byD[x.d]=byD[x.d]||[]).push(x.v));const mean=Object.keys(byD).map(Number).sort((a,b)=>a-b).filter(d=>byD[d].length>=2).map(d=>({d,v:EP.mean(byD[d])}));
+  if(mean.length>1)s+='<path d="'+mean.map((x,j)=>(j?"L":"M")+X(x.d).toFixed(1)+","+Y(x.v).toFixed(1)).join("")+'" fill="none" stroke="#fff" stroke-width="2.2"/>';
+  svg.innerHTML=s;fig._pts=all.map(x=>({px:X(x.d),py:Y(x.v),t:"Tag "+x.d+" · "+cyDate(x.n),v:Math.round(x.v)+" ms · "+PH[x.p][0],c:PH[x.p][2]}));fig._refresh&&fig._refresh();
+  const base=ph.f.length?EP.mean(ph.f):EP.mean(all.map(x=>x.v)),mx=Math.max(...["m","f","o","l"].map(k=>ph[k].length?EP.mean(ph[k]):0));
+  $("cyPhBars").innerHTML=["m","f","o","l"].map(k=>{const v=ph[k].length?EP.mean(ph[k]):null,dif=v!=null&&k!=="f"&&ph.f.length?Math.round((v/base-1)*100):null;
+    return '<div class="phb"><span>'+PH[k][0]+'</span><div><i style="width:'+(v?Math.round(v/mx*100):0)+'%;background:'+PH[k][1]+'"></i></div><b class="num">'+(v!=null?Math.round(v)+" ms":"–")+'</b><em>'+(dif!=null?(dif>0?"+":"")+dif+" %":k==="f"?"Bezug":"")+'</em></div>'}).join("")+'<p class="sub" style="margin:8px 0 0">Ø HRV je Phase über '+series.filter(x=>x.length).length+(series.filter(x=>x.length).length===1?" Zyklus":" Zyklen")+', Abweichung zur Follikelphase.</p>'}
+async function renderCycle(){await loadCycle();const m=cyModel(),c=m.cur;if(CYSEL==null||CYSEL>=m.cycles.length)CYSEL=m.cycles.length-1;
+  cyDial(m);const st=[];if(c){st.push(["Nächste Periode",c.late?"überfällig":cyRange(c.lo,c.hi),c.late?"seit "+cyDate(c.hi)+" fällig":cyIn(c.next)]);
+    st.push(["Eisprung",cyDate(c.ovu),c.ovuSrc==="temp"?"per Temperatur bestätigt":"geschätzt"]);st.push(["Fruchtbare Tage",cyRange(c.fertile[0],c.fertile[1]),"geschätzt"])}
+  st.push(["Ø Zykluslänge",m.avg+" Tage",m.nLens?(m.sd!=null?"± "+Math.round(m.sd)+" · ":"")+"aus "+m.nLens+(m.nLens===1?" Zyklus":" Zyklen"):"Standardwert"]);st.push(["Ø Periode",m.perLen+" Tage",""]);st.push(["Lutealphase",m.luteal+" Tage",m.lutealPersonal?"aus deiner Temperatur":"Standardwert"]);
+  $("cyStats").innerHTML=st.map(x=>'<div><span>'+x[0]+'</span><b>'+x[1]+'</b><em>'+x[2]+'</em></div>').join("");
+  $("cySrc").textContent=c?"Vorschau: "+c.upcoming.map(n=>cyDate(n)).join(" · ")+(m.nLens<3?" – wird mit jedem eingetragenen Zyklus genauer.":""):"";
+  if(!$("cpDate").value)$("cpDate").value=EP.dayKey(Date.now());if(CPLEN==null)CPLEN=m.perLen;$("cpLen").textContent=CPLEN+(CPLEN===1?" Tag":" Tage");
+  if(!$("ctDate").value)$("ctDate").value=EP.dayKey(Date.now());syncTempField();
+  $("cyPick").innerHTML=m.cycles.map((x,i)=>'<button class="chip" data-i="'+i+'" aria-pressed="'+(i===CYSEL)+'">'+(i===m.cycles.length-1?"Aktuell":cyDate(x.start))+'</button>').slice(-6).join("");
+  $("cyPick").querySelectorAll("button").forEach(b=>b.onclick=()=>{CYSEL=+b.dataset.i;renderCycle()});
+  attachHover($("fCycT"));cyTempChart(m);attachHover($("fCycH"));cyHrv(m);
+  const per=CYC.periods.slice().sort((a,b)=>b.d.localeCompare(a.d));
+  $("cyList").innerHTML=per.length?per.map(p=>{const cy=m.cycles.find(x=>x.pid===p.id),n=EP.dnum(p.d);return '<li><div><b>'+cyRange(n,n+(+p.len||5)-1)+'</b><div class="sub" style="margin:0">'+p.len+' Tage Periode'+(cy&&cy.len?' · Zyklus '+cy.len+' Tage':' · laufender Zyklus')+'</div></div><button class="linkbtn" data-del="'+esc(p.id)+'" aria-label="Eintrag löschen">Löschen</button></li>'}).join(""):'<li class="sub">Noch keine Periode eingetragen.</li>';
+  const tl=CYC.temps.slice().sort((a,b)=>b.d.localeCompare(a.d)).slice(0,40);$("cyTList").innerHTML=tl.map(t=>'<li><div>'+cyDate(EP.dnum(t.d),{weekday:"short"})+'</div><b class="num">'+(+t.c).toFixed(2).replace(".",",")+' °C</b><button class="linkbtn" data-del="'+esc(t.id)+'" aria-label="Wert löschen">Löschen</button></li>').join("")||'<li class="sub">Noch keine Werte.</li>';
+  document.querySelectorAll("#cyList [data-del],#cyTList [data-del]").forEach(b=>b.onclick=async()=>{await DB.del("cycle",b.dataset.del);toast("Eintrag gelöscht");renderCycle()})}
+function syncTempField(){const d=$("ctDate").value,ex=CYC.temps.find(t=>t.d===d);if(ex){$("ctVal").value=(+ex.c).toFixed(2).replace(".",",");$("ctSave").textContent="Temperatur ändern"}else{const last=CYC.temps.slice().sort((a,b)=>b.d.localeCompare(a.d))[0];$("ctVal").value=(last?+last.c:36.5).toFixed(2).replace(".",",");$("ctSave").textContent="Temperatur speichern"}}
+$("ctDate").onchange=syncTempField;
+const ctNum=()=>parseFloat(String($("ctVal").value).replace(",","."));
+$("ctMinus").onclick=()=>{const v=ctNum();$("ctVal").value=((isNaN(v)?36.5:v)-0.05).toFixed(2).replace(".",",")};
+$("ctPlus").onclick=()=>{const v=ctNum();$("ctVal").value=((isNaN(v)?36.5:v)+0.05).toFixed(2).replace(".",",")};
+$("ctSave").onclick=async()=>{const d=$("ctDate").value,v=ctNum();if(!d||isNaN(v)||v<34||v>39){$("ctMsg").textContent="Bitte einen Wert zwischen 34 und 39 °C eingeben.";return}
+  await DB.put("cycle",{id:"t:"+d,type:"t",d,c:Math.round(v*100)/100});$("ctMsg").textContent="Gespeichert: "+v.toFixed(2).replace(".",",")+" °C am "+cyDate(EP.dnum(d));renderCycle()};
+$("cpMinus").onclick=()=>{CPLEN=Math.max(1,(CPLEN||5)-1);$("cpLen").textContent=CPLEN+(CPLEN===1?" Tag":" Tage")};
+$("cpPlus").onclick=()=>{CPLEN=Math.min(14,(CPLEN||5)+1);$("cpLen").textContent=CPLEN+" Tage"};
+$("cpSave").onclick=async()=>{const d=$("cpDate").value;if(!d){$("cpMsg").textContent="Bitte den ersten Tag der Blutung wählen.";return}
+  if(EP.dnum(d)>EP.dnum(EP.dayKey(Date.now()))){$("cpMsg").textContent="Der Tag liegt in der Zukunft.";return}
+  const n=EP.dnum(d),near=CYC.periods.filter(p=>Math.abs(EP.dnum(p.d)-n)<=10&&p.d!==d);for(const p of near)await DB.del("cycle",p.id);
+  await DB.put("cycle",{id:"p:"+d,type:"p",d,len:CPLEN||5});$("cpMsg").textContent=(near.length?"Eintrag korrigiert: ":"Gespeichert: ")+cyRange(n,n+(CPLEN||5)-1);CYSEL=null;renderCycle()};
+$("cyMoreT").onclick=()=>{const h=$("cyTList").classList.toggle("hide");$("cyMoreT").textContent=h?"Temperaturwerte zeigen":"Temperaturwerte ausblenden"};
+new ResizeObserver(()=>{if($("s-zyklus").classList.contains("on")&&CYM){cyTempChart(CYM);cyHrv(CYM)}}).observe($("fCycT"));
 /* ---------- Schlafplan ---------- */
 let PLAN=null;
 async function computePlan(){const now=Date.now(),today=await computeDay(midnight(now));
