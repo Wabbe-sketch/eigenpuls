@@ -775,6 +775,11 @@ var EP = (function(){
   function buildCmd5(seq,cmd,payload){var inner=[35,seq&255,cmd&255].concat(payload||[]);while(inner.length%4)inner.push(0);
     var d=inner.length+4,h=[0xAA,0x01,d&255,(d>>8)&255,0x00,0x01],c=crc16(h),t=crc32(inner);
     return new Uint8Array(h.concat([c&255,(c>>8)&255],inner,le32(t)))}
+  var R22FLAGS=[["enable_r22_packets",0x32],["enable_r22_v2_packets",0x32],["enable_r22_v3_packets",0x32],["enable_r22_v4_packets",0x31],["enable_r22_v5_packets",0x32],
+    ["enable_r22_v6_packets",0x32],["enable_r22_v8_packets",0x32],["make_hrfm_visible",0x32],["disable_pip_r26_packets",0x32],["wear_detect_bias",0x32],["hr_ch_switching",0x32],
+    ["ir_hw_switching",0x32],["enable_passive_strap_fit_gen5",0x31],["enable_sig11_during_sleep",0x32],["dorset_inhibit_wpt",0x32],["enable_sig12",0x31]];
+  function configPayload(name,val){var p=[1];for(var i=0;i<32;i++)p.push(i<name.length?name.charCodeAt(i):0);p.push(val);for(i=0;i<7;i++)p.push(0);return p}
+  function clockPayload(unix,extra){return le32(unix).concat(new Array(extra).fill(0))}
   function buildAck5(seq,endData){return buildCmd5(seq,CMD.HISTORICAL_DATA_RESULT,[1].concat(Array.from(endData)))}
   /* Liefert Rahmen im 4.0-Format (inner ab Byte 4), damit alle Parser unverändert bleiben; raw = Originalrahmen */
   function FrameReader5(){this.buf=new Uint8Array(0)}
@@ -812,7 +817,7 @@ var EP = (function(){
   }
   function parseHistorical(f,now,pref){
     now=now||Date.now();
-    if(f[5]===18&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18=rrAt(f,20,n18);if(!plausible(ts18,hr18,rr18,now))return null;
+    if((f[5]===18||f[6]===0x80||f[6]===0x82)&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18=rrAt(f,20,n18);if(!plausible(ts18,hr18,rr18,now))return null;
       var dv=new DataView(f.buffer,f.byteOffset,f.byteLength),g=[dv.getFloat32(41,true),dv.getFloat32(45,true),dv.getFloat32(49,true)],m=Math.hypot(g[0],g[1],g[2]);
       var st=f.length>=71?(f[69]|(f[70]<<8))/100:null;
       return {ts:ts18,hr:hr18,rr:rr18,layout:9,motion:isFinite(m)&&m>0.2&&m<4?{g:g,g2:null,skin:hr18>0?1:0}:null,skinT:st>20&&st<42?st:null}}var order=pref!=null?[pref].concat([0,1,2].filter(function(i){return i!==pref})):[0,1,2];
@@ -1089,7 +1094,7 @@ var EP = (function(){
     if(!out.length)out.push({tone:"ok",text:"Noch zu wenig Daten. Nach einigen Nächten mit dem Strap erscheinen hier deine Muster."});
     return out;
   }
-  return {W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
+  return {R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
     mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
@@ -1842,6 +1847,7 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
   reader(){return new EP.FrameReader()}
   async preSub(){}
   async postSub(){await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1],true);/* bestätigter Schreibzugriff löst Bonding aus */
+    const now=Math.floor(Date.now()/1000);for(const x of [4,5]){try{await this.send(10,EP.clockPayload(now,x))}catch(e){}}/* Uhr stellen: 8- und 9-Byte-Form je nach Firmware */
     try{await this.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}}
   async start(server,emit){let svc=null;for(const u of this.svcs){try{svc=await server.getPrimaryService(u);break}catch(e){}}if(!svc)throw new Error("WHOOP-Dienst nicht gefunden");
     this.cmd=await svc.getCharacteristic(this.U.CMD);await this.preSub();
@@ -1869,7 +1875,10 @@ class Whoop5Decoder extends WhoopDecoder{constructor(){super();this.name="WHOOP 
     this.notif=[[EP.W5.RESP,"RESP"],[EP.W5.EVT,"EVT"],[EP.W5.DATA,"DATA"],[EP.W5.X7,"X7"]]}
   reader(){return new EP.FrameReader5()}
   async preSub(){try{await this.sendRaw(new Uint8Array(EP.W5.HELLO),"CLIENT_HELLO (Kopplung)")}catch(e){log("!","Kopplung: "+e.message)}}
-  async postSub(){await this.sendRaw(new Uint8Array(EP.W5.HELLO),"CLIENT_HELLO");await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1]);
+  async postSub(){await this.sendRaw(new Uint8Array(EP.W5.HELLO),"CLIENT_HELLO");
+    try{await this.send(10,EP.clockPayload(Math.floor(Date.now()/1000),4))}catch(e){log("!","Uhr stellen: "+e.message)}/* ohne gültige Uhr speichert das Band keine Sensordaten */
+    let ok=0;for(const [n,v] of EP.R22FLAGS){try{await this.send(0x78,EP.configPayload(n,v));ok++}catch(e){log("!","Flag "+n+": "+e.message)}}log("·","Datenfreigabe gesendet: "+ok+"/"+EP.R22FLAGS.length+" Flags");
+    await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1]);
     try{await this.send(63,[0])}catch(e){}/* Rohdatenstrom aus – spart Akku und Funkzeit */
     try{await this.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}}
   async send(cmd,payload){return this.sendRaw(EP.buildCmd5(this.seq++,cmd,payload),"CMD "+cmd)}}
@@ -1881,8 +1890,9 @@ async function connect(){
   if(!("bluetooth" in navigator)){showNoBt();return}
   if(!S.seenHint){S.seenHint=1;saveS();sheet("Bevor du koppelst",'<p>Schließe die offizielle WHOOP-App vollständig – der Strap kann nur mit einer App gleichzeitig verbunden sein.</p><p>Danach wählst du deinen Strap aus der Liste („WHOOP …“). Eigenpuls lädt dann automatisch, was der Strap seit dem letzten Abruf gespeichert hat.</p><button class="btn wide" id="goPair">Weiter</button>');$("goPair").onclick=()=>{$("sheet").classList.remove("on");connect()};return}
   try{setConn("wait","Suche …");
-    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,EP.W5.SVC,"heart_rate","battery_service"]});
-    BLE.device=dev;BLE.manual=false;dev.addEventListener("gattserverdisconnected",onDisc);await attach();
+    let dev=null;if(navigator.bluetooth.getDevices&&S.lastDev){try{dev=(await navigator.bluetooth.getDevices()).find(d=>d.id===S.lastDev)||null;if(dev)log("·","Bekannten Strap wiederverwendet")}catch(e){}}
+    if(!dev)dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,EP.W5.SVC,"heart_rate","battery_service"]});
+    BLE.device=dev;BLE.manual=false;if(S.lastDev!==dev.id){S.lastDev=dev.id;saveS()}dev.addEventListener("gattserverdisconnected",onDisc);await attach();
   }catch(e){log("!",e.name+": "+e.message);setConn("off","Verbinden");
     if(e.name==="NotFoundError"&&/cancel/i.test(e.message))return;
     if(e.name==="SecurityError"||/permissions policy|not allowed|disallowed|feature policy/i.test(e.message))return showNoBt(true);
