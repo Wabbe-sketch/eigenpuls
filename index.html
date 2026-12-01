@@ -1890,8 +1890,8 @@ async function connect(){
   if(!("bluetooth" in navigator)){showNoBt();return}
   if(!S.seenHint){S.seenHint=1;saveS();sheet("Bevor du koppelst",'<p>Schließe die offizielle WHOOP-App vollständig – der Strap kann nur mit einer App gleichzeitig verbunden sein.</p><p>Danach wählst du deinen Strap aus der Liste („WHOOP …“). Eigenpuls lädt dann automatisch, was der Strap seit dem letzten Abruf gespeichert hat.</p><button class="btn wide" id="goPair">Weiter</button>');$("goPair").onclick=()=>{$("sheet").classList.remove("on");connect()};return}
   try{setConn("wait","Suche …");
-    let dev=null;if(navigator.bluetooth.getDevices&&S.lastDev){try{dev=(await navigator.bluetooth.getDevices()).find(d=>d.id===S.lastDev)||null;if(dev)log("·","Bekannten Strap wiederverwendet")}catch(e){}}
-    if(!dev)dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,EP.W5.SVC,"heart_rate","battery_service"]});
+    /* requestDevice muss direkt im Tipp-Ereignis laufen – vorher kein await, sonst verwirft Safari/Bluefy die Geste */
+    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,EP.W5.SVC,"heart_rate","battery_service"]});
     BLE.device=dev;BLE.manual=false;if(S.lastDev!==dev.id){S.lastDev=dev.id;saveS()}dev.addEventListener("gattserverdisconnected",onDisc);await attach();
   }catch(e){log("!",e.name+": "+e.message);setConn("off","Verbinden");
     if(e.name==="NotFoundError"&&/cancel/i.test(e.message))return;
@@ -2326,6 +2326,7 @@ $("homeBatt").onclick=()=>sheet("Akku des Straps",'<p>'+(BLE.state==="on"&&BLE.b
 /* Stellt sicher, dass der Strap wirklich verbunden ist und mit dem WHOOP-Protokoll läuft (nicht nur Standard-Puls). */
 async function ensureWhoop(){if(!("bluetooth" in navigator))return"nobt";
   if(BLE.device&&BLE.state==="on"&&!BLE.device.gatt.connected){log("·","Anzeige sagte verbunden, Verbindung war aber weg – verbinde neu");setConn("off","Verbinden")}
+  if(BLE.state!=="on"&&!BLE.device&&navigator.bluetooth.getDevices&&S.lastDev){try{const d=(await navigator.bluetooth.getDevices()).find(x=>x.id===S.lastDev);if(d){BLE.device=d;d.addEventListener("gattserverdisconnected",onDisc);log("·","Bekannten Strap wiederverwendet")}}catch(e){}}
   if(BLE.state!=="on"){try{if(BLE.device){BLE.manual=false;await attach()}else await connect()}catch(e){log("!","Verbinden: "+e.message)}}
   if(BLE.state!=="on")return"off";
   if(!(BLE.decoder instanceof WhoopDecoder)&&S.dec!=="standard"){try{log("·","Wechsle von Standard-Puls zum WHOOP-Protokoll");try{await BLE.decoder.stop()}catch(e){}
