@@ -662,7 +662,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <div class="field"><label for="setIcuAth">Athleten-ID<small>leer = dein eigenes Konto</small></label><input id="setIcuAth" type="text" autocomplete="off" placeholder="0"></div>
     <div class="row" style="margin-top:8px"><button class="btn ghost" id="icuTest">Verbindung testen</button></div><p class="sub" id="icuMsg"></p></div>
   <div class="card"><h2>Strap</h2>
-    <div class="field"><label for="setDec">Decoder<small>Auto nimmt WHOOP, sonst Standard-HF</small></label><select id="setDec"><option value="auto">Auto</option><option value="whoop">WHOOP 4.0</option><option value="standard">Standard (0x180D)</option></select></div>
+    <div class="field"><label for="setDec">Decoder<small>Auto erkennt WHOOP 4.0 und 5.0/MG, sonst Standard-HF</small></label><select id="setDec"><option value="auto">Auto</option><option value="whoop">WHOOP 4.0</option><option value="whoop5">WHOOP 5.0 / MG</option><option value="standard">Standard (0x180D)</option></select></div>
     <div class="field"><label for="setSync">Beim Verbinden Daten laden<small>Nacht und Tag vom Strap holen</small></label><select id="setSync"><option value="1">An</option><option value="0">Aus</option></select></div>
     <div class="field"><label for="setRe">Automatisch neu verbinden</label><select id="setRe"><option value="1">An</option><option value="0">Aus</option></select></div>
     <p class="note">Nur eine App kann gleichzeitig verbunden sein – schließe vorher die offizielle WHOOP-App. Geladene Daten bestätigt Eigenpuls dem Strap; er gibt sie danach nicht noch einmal aus.</p>
@@ -766,6 +766,26 @@ var EP = (function(){
   var WD=["Mo","Di","Mi","Do","Fr","Sa","So"];
   function repeatText(a){if(!a.repeat||!a.days||!a.days.length)return "Einmalig";var s=a.days.slice().sort().join(",");
     if(a.days.length===7)return "Jeden Tag";if(s==="0,1,2,3,4")return "Wochentags";if(s==="5,6")return "Wochenende";return a.days.slice().sort().map(function(i){return WD[i]}).join(", ")}
+  /* WHOOP 5.0 / MG („puffin“, Quellen: NOOP/whoop-rs, hardware-verifiziert): Dienst fd4b0001…, Rahmen
+     [AA][01][declLen u16][00 01][crc16-Modbus über 0..5][inner…][crc32] – inner auf 4 Byte aufgefüllt; gleiche Kommandonummern wie 4.0. */
+  var W5={SVC:"fd4b0001-cce1-4033-93ce-002d5875f58a",CMD:"fd4b0002-cce1-4033-93ce-002d5875f58a",RESP:"fd4b0003-cce1-4033-93ce-002d5875f58a",
+    EVT:"fd4b0004-cce1-4033-93ce-002d5875f58a",DATA:"fd4b0005-cce1-4033-93ce-002d5875f58a",X7:"fd4b0007-cce1-4033-93ce-002d5875f58a",
+    HELLO:[0xaa,0x01,0x08,0x00,0x00,0x01,0xe6,0x71,0x23,0x01,0x91,0x01,0x36,0x3e,0x5c,0x8d]};
+  function crc16(b){var c=0xFFFF;for(var i=0;i<b.length;i++){c^=b[i];for(var k=0;k<8;k++)c=(c&1)?(c>>>1)^0xA001:(c>>>1)}return c&0xFFFF}
+  function buildCmd5(seq,cmd,payload){var inner=[35,seq&255,cmd&255].concat(payload||[]);while(inner.length%4)inner.push(0);
+    var d=inner.length+4,h=[0xAA,0x01,d&255,(d>>8)&255,0x00,0x01],c=crc16(h),t=crc32(inner);
+    return new Uint8Array(h.concat([c&255,(c>>8)&255],inner,le32(t)))}
+  function buildAck5(seq,endData){return buildCmd5(seq,CMD.HISTORICAL_DATA_RESULT,[1].concat(Array.from(endData)))}
+  /* Liefert Rahmen im 4.0-Format (inner ab Byte 4), damit alle Parser unverändert bleiben; raw = Originalrahmen */
+  function FrameReader5(){this.buf=new Uint8Array(0)}
+  FrameReader5.prototype.push=function(chunk){
+    var n=new Uint8Array(this.buf.length+chunk.length);n.set(this.buf,0);n.set(chunk,this.buf.length);var b=n,out=[];
+    while(b.length){var s=b.indexOf(0xAA);if(s<0){b=new Uint8Array(0);break}if(s>0)b=b.slice(s);if(b.length<8)break;
+      var d=b[2]|(b[3]<<8);if(b[1]!==0x01||crc16(b.slice(0,6))!==(b[6]|(b[7]<<8))||d<5||d>8192){b=b.slice(1);continue}
+      var total=d+8;if(b.length<total)break;var f=b.slice(0,total),inner=f.slice(8,total-4),ps=new Uint8Array(inner.length+8);ps[0]=0xAA;ps.set(inner,4);
+      var ty=inner[0];if(ty===38)ty=36;else if(ty===56)ty=49;
+      out.push({frame:ps,raw:f,body:inner,crcOk:crc32(inner)===u32(f,total-4),type:ty,seq:inner[1]});b=b.slice(total)}
+    this.buf=b;return out};
   function buildAck(seq,trim){return buildCmd(seq,CMD.HISTORICAL_DATA_RESULT,[1].concat(le32(trim),[0,0,0,0]))}
   function FrameReader(){this.buf=new Uint8Array(0)}
   FrameReader.prototype.push=function(chunk){
@@ -791,8 +811,12 @@ var EP = (function(){
     return true;
   }
   function parseHistorical(f,now,pref){
-    now=now||Date.now();var order=pref!=null?[pref].concat([0,1,2].filter(function(i){return i!==pref})):[0,1,2];
-    for(var k=0;k<order.length;k++){var L=HLAY[order[k]];if(f.length<L.hr+6)continue;var n=f[L.hr+1];if(n>4)continue;
+    now=now||Date.now();
+    if(f[5]===18&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18=rrAt(f,20,n18);if(!plausible(ts18,hr18,rr18,now))return null;
+      var dv=new DataView(f.buffer,f.byteOffset,f.byteLength),g=[dv.getFloat32(41,true),dv.getFloat32(45,true),dv.getFloat32(49,true)],m=Math.hypot(g[0],g[1],g[2]);
+      var st=f.length>=71?(f[69]|(f[70]<<8))/100:null;
+      return {ts:ts18,hr:hr18,rr:rr18,layout:9,motion:isFinite(m)&&m>0.2&&m<4?{g:g,g2:null,skin:hr18>0?1:0}:null,skinT:st>20&&st<42?st:null}}var order=pref!=null?[pref].concat([0,1,2].filter(function(i){return i!==pref})):[0,1,2];
+    for(var k=0;k<order.length;k++){var L=HLAY[order[k]];if(!L||f.length<L.hr+6)continue;var n=f[L.hr+1];if(n>4)continue;
       var ts=u32(f,L.ts),hr=f[L.hr],rr=rrAt(f,L.hr+2,n);if(plausible(ts,hr,rr,now))return {ts:ts,hr:hr,rr:rr,layout:order[k],motion:order[k]===0?motionOf(f):null}}
     return null;
   }
@@ -1065,7 +1089,7 @@ var EP = (function(){
     if(!out.length)out.push({tone:"ok",text:"Noch zu wenig Daten. Nach einigen Nächten mit dem Strap erscheinen hier deine Muster."});
     return out;
   }
-  return {cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
+  return {W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
     mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
@@ -1813,29 +1837,42 @@ class StandardHrDecoder{constructor(){this.name="Standard-HF"}
     this.h=e=>{const dv=e.target.value;log("◀","2A37",new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength));const m=EP.parseStdHr(dv);if(m.contact===false)return;emit.hr(m.hr);emit.rr(m.rr)};
     this.ch.addEventListener("characteristicvaluechanged",this.h);await this.ch.startNotifications()}
   async stop(){try{this.ch.removeEventListener("characteristicvaluechanged",this.h);await this.ch.stopNotifications()}catch(e){}}}
-class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.seq=1;this.chs=[];this.q=Promise.resolve()}
-  async start(server,emit){let svc;try{svc=await server.getPrimaryService(EP.W.SVC)}catch(e){svc=await server.getPrimaryService(EP.W.SVC_ALT)}
-    this.cmd=await svc.getCharacteristic(EP.W.CMD);
-    for(const [u,lab] of [[EP.W.RESP,"RESP"],[EP.W.EVT,"EVT"],[EP.W.DATA,"DATA"]]){try{const ch=await svc.getCharacteristic(u),rd=new EP.FrameReader();
+class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;this.chs=[];this.q=Promise.resolve();
+    this.svcs=[EP.W.SVC,EP.W.SVC_ALT];this.U={CMD:EP.W.CMD};this.notif=[[EP.W.RESP,"RESP"],[EP.W.EVT,"EVT"],[EP.W.DATA,"DATA"]]}
+  reader(){return new EP.FrameReader()}
+  async preSub(){}
+  async postSub(){await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1],true);/* bestätigter Schreibzugriff löst Bonding aus */
+    try{await this.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}}
+  async start(server,emit){let svc=null;for(const u of this.svcs){try{svc=await server.getPrimaryService(u);break}catch(e){}}if(!svc)throw new Error("WHOOP-Dienst nicht gefunden");
+    this.cmd=await svc.getCharacteristic(this.U.CMD);await this.preSub();
+    for(const [u,lab] of this.notif){try{const ch=await svc.getCharacteristic(u),rd=this.reader();
       const h=e=>{const dv=e.target.value,b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
         const frames=rd.push(b);if(!SY.on||frames.some(f=>f.type!==47))log("◀",lab,b);
         frames.forEach(f=>{const tn=EP.PT[f.type]||("T"+f.type);if(!f.crcOk)log("!","CRC-Fehler "+tn);
           if(f.type===40){const r=EP.parseRealtime(f.frame);if(r){emit.hr(r.hr);emit.rr(r.rr)}}
-          else if(f.type===47){const r=EP.parseHistorical(f.frame,Date.now(),SY.layout);if(r){SY.layout=r.layout;onHistRecord(r)}else if(++SY.bad<=5)log("!","Historie nicht lesbar",f.frame);if(SY.on)armSyncTimeout()}
+          else if(f.type===47){if([20,21,25,26].includes(f.seq)){if(SY.on)armSyncTimeout();return}const r=EP.parseHistorical(f.frame,Date.now(),SY.layout);if(r){SY.layout=r.layout;onHistRecord(r)}else if(++SY.bad<=5)log("!","Historie nicht lesbar",f.frame);if(SY.on)armSyncTimeout()}
           else if(f.type===49)this.onMeta(f);
           else if(f.type===48)log("·","Event "+(EP.EVT[f.body[2]]||f.body[2]));
-          else if(f.type===36){log("·","Antwort auf Kommando "+f.body[2],f.frame);if(f.body[2]===EP.CMD.GET_BATTERY_LEVEL&&f.body.length>=7){const v=(f.body[5]|(f.body[6]<<8))/10;if(v>=0&&v<=100&&BLE.battSrc!=="std")setBattery(Math.round(v),"whoop")}}})};
+          else if(f.type===36){log("·","Antwort auf Kommando "+f.body[2],f.frame);if(f.body[2]===EP.CMD.GET_BATTERY_LEVEL&&f.body.length>=7){const v=this.gen===5?f.body[5]:(f.body[5]|(f.body[6]<<8))/10;if(v>=0&&v<=100&&BLE.battSrc!=="std")setBattery(Math.round(v),"whoop")}}})};
       ch.addEventListener("characteristicvaluechanged",h);await ch.startNotifications();this.chs.push([ch,h])}catch(e){log("!",lab+" nicht verfügbar: "+e.message)}}
-    await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1],true);/* bestätigter Schreibzugriff löst Bonding aus */
-    try{await this.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}
+    await this.postSub();
     setTimeout(()=>pushStrapAlarm(),1500)}
   onMeta(f){const m=EP.parseMeta(f.frame);log("·","Metadaten "+(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][m.kind]||m.kind)+(m.trim!=null?" trim="+m.trim:""),f.frame);
     if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst()});SY.buf.clear()}syncUi("Lade gespeicherte Daten …",0);armSyncTimeout()}
-    else if(m.kind===2&&m.trim!=null){this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
+    else if(m.kind===2&&m.trim!=null){this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
     else if(m.kind===3){this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
   async sendRaw(p,label){log("▶",label,p);return this.cmd.writeValueWithResponse?this.cmd.writeValueWithResponse(p):this.cmd.writeValue(p)}
   async send(cmd,payload){return this.sendRaw(EP.buildCmd(this.seq++,cmd,payload),"CMD "+cmd)}
   async stop(){try{await this.send(EP.CMD.TOGGLE_REALTIME_HR,[0])}catch(e){}for(const [ch,h] of this.chs){try{ch.removeEventListener("characteristicvaluechanged",h);await ch.stopNotifications()}catch(e){}}this.chs=[]}}
+/* WHOOP 5.0 / MG: anderer Dienst und Rahmen; Kopplung („just works“) wird durch den bestätigten CLIENT_HELLO ausgelöst – iOS fragt ggf. „Koppeln?“ */
+class Whoop5Decoder extends WhoopDecoder{constructor(){super();this.name="WHOOP 5.0 / MG";this.gen=5;this.svcs=[EP.W5.SVC];this.U={CMD:EP.W5.CMD};
+    this.notif=[[EP.W5.RESP,"RESP"],[EP.W5.EVT,"EVT"],[EP.W5.DATA,"DATA"],[EP.W5.X7,"X7"]]}
+  reader(){return new EP.FrameReader5()}
+  async preSub(){try{await this.sendRaw(new Uint8Array(EP.W5.HELLO),"CLIENT_HELLO (Kopplung)")}catch(e){log("!","Kopplung: "+e.message)}}
+  async postSub(){await this.sendRaw(new Uint8Array(EP.W5.HELLO),"CLIENT_HELLO");await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1]);
+    try{await this.send(63,[0])}catch(e){}/* Rohdatenstrom aus – spart Akku und Funkzeit */
+    try{await this.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}}
+  async send(cmd,payload){return this.sendRaw(EP.buildCmd5(this.seq++,cmd,payload),"CMD "+cmd)}}
 const emit={hr:v=>{if(!L.demo)onHr(v)},rr:a=>{if(!L.demo)onRR(a)}};
 
 async function connect(){
@@ -1844,7 +1881,7 @@ async function connect(){
   if(!("bluetooth" in navigator)){showNoBt();return}
   if(!S.seenHint){S.seenHint=1;saveS();sheet("Bevor du koppelst",'<p>Schließe die offizielle WHOOP-App vollständig – der Strap kann nur mit einer App gleichzeitig verbunden sein.</p><p>Danach wählst du deinen Strap aus der Liste („WHOOP …“). Eigenpuls lädt dann automatisch, was der Strap seit dem letzten Abruf gespeichert hat.</p><button class="btn wide" id="goPair">Weiter</button>');$("goPair").onclick=()=>{$("sheet").classList.remove("on");connect()};return}
   try{setConn("wait","Suche …");
-    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,"heart_rate","battery_service"]});
+    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,EP.W5.SVC,"heart_rate","battery_service"]});
     BLE.device=dev;BLE.manual=false;dev.addEventListener("gattserverdisconnected",onDisc);await attach();
   }catch(e){log("!",e.name+": "+e.message);setConn("off","Verbinden");
     if(e.name==="NotFoundError"&&/cancel/i.test(e.message))return;
@@ -1852,15 +1889,16 @@ async function connect(){
     toast("Verbindung fehlgeschlagen: "+e.message)}}
 async function attach(){setConn("wait","Verbinde …");const server=await BLE.device.gatt.connect();
   let svcs=[];try{svcs=(await server.getPrimaryServices()).map(s=>s.uuid)}catch(e){}
-  const hasStd=svcs.includes(STD_HR);let hasW=svcs.includes(EP.W.SVC)||svcs.includes(EP.W.SVC_ALT);
-  if(!hasW&&S.dec!=="standard")for(const u of [EP.W.SVC,EP.W.SVC_ALT]){try{await server.getPrimaryService(u);hasW=true;log("·","WHOOP-Dienst direkt gefunden");break}catch(e){}}log("·","Dienste: "+svcs.join(", "));
-  const use=S.dec==="standard"?"standard":S.dec==="whoop"?"whoop":(hasW?"whoop":"standard");
-  BLE.decoder=use==="whoop"?new WhoopDecoder():new StandardHrDecoder();BLE.decName=BLE.decoder.name;
-  await BLE.decoder.start(server,emit);
+  const hasStd=svcs.includes(STD_HR);let hasW=svcs.includes(EP.W.SVC)||svcs.includes(EP.W.SVC_ALT),hasW5=svcs.includes(EP.W5.SVC);
+  if(!hasW5&&S.dec!=="standard"&&S.dec!=="whoop"){try{await server.getPrimaryService(EP.W5.SVC);hasW5=true;log("·","WHOOP-5.0-Dienst gefunden")}catch(e){}}
+  if(!hasW&&!hasW5&&S.dec!=="standard"&&S.dec!=="whoop5")for(const u of [EP.W.SVC,EP.W.SVC_ALT]){try{await server.getPrimaryService(u);hasW=true;log("·","WHOOP-Dienst direkt gefunden");break}catch(e){}}log("·","Dienste: "+svcs.join(", "));
+  const use=S.dec==="standard"?"standard":S.dec==="whoop"?"whoop":S.dec==="whoop5"?"whoop5":(hasW5?"whoop5":hasW?"whoop":"standard");
+  BLE.decoder=use==="whoop5"?new Whoop5Decoder():use==="whoop"?new WhoopDecoder():new StandardHrDecoder();BLE.decName=BLE.decoder.name;
+  try{await BLE.decoder.start(server,emit)}catch(e){if(use==="standard")throw e;log("!",BLE.decName+" fehlgeschlagen: "+e.message+" – nutze Standard-Puls");toast(BLE.decName+": "+e.message);BLE.decoder=new StandardHrDecoder();BLE.decName=BLE.decoder.name;await BLE.decoder.start(server,emit)}
   BLE.battery=null;BLE.battSrc=null;try{const bs=await server.getPrimaryService("battery_service"),bc=await bs.getCharacteristic("battery_level");BLE.battSrc="std";setBattery((await bc.readValue()).getUint8(0),"std");
     bc.addEventListener("characteristicvaluechanged",e=>{setBattery(e.target.value.getUint8(0),"std");setConn("on",BLE.device.name||"Verbunden")});bc.startNotifications().catch(()=>{})}catch(e){}
   BLE.tries=0;setConn("on",(BLE.device.name||"Verbunden").replace(/^WHOOP\s*/i,"WHOOP "));toast("Verbunden · "+BLE.decName);
-  if(use==="whoop"&&S.sync==="1"&&!SY.on)startSync()}
+  if(BLE.decoder instanceof WhoopDecoder&&S.sync==="1"&&!SY.on)setTimeout(()=>{if(!SY.on)startSync()},use==="whoop5"?1500:0)}
 function onDisc(){log("·","Verbindung getrennt");flushMinute();if(SY.on){flushHist();SY.on=false;syncUi("Verbindung beim Laden getrennt – der Rest folgt beim nächsten Verbinden.");setTimeout(()=>syncUi(""),8000)}
   if(BLE.manual||S.re!=="1"){setConn("off","Verbinden");return}
   const delays=[1,2,4,8,15,30];if(BLE.tries>=delays.length){setConn("off","Getrennt – tippen");toast("Strap nicht erreichbar");return}
@@ -2281,7 +2319,7 @@ async function ensureWhoop(){if(!("bluetooth" in navigator))return"nobt";
   if(BLE.state!=="on"){try{if(BLE.device){BLE.manual=false;await attach()}else await connect()}catch(e){log("!","Verbinden: "+e.message)}}
   if(BLE.state!=="on")return"off";
   if(!(BLE.decoder instanceof WhoopDecoder)&&S.dec!=="standard"){try{log("·","Wechsle von Standard-Puls zum WHOOP-Protokoll");try{await BLE.decoder.stop()}catch(e){}
-      const d=new WhoopDecoder();await d.start(BLE.device.gatt,emit);BLE.decoder=d;BLE.decName=d.name}catch(e){log("!","WHOOP-Protokoll nicht verfügbar: "+e.message);
+      let d=new Whoop5Decoder();try{await d.start(BLE.device.gatt,emit)}catch(e5){d=new WhoopDecoder();await d.start(BLE.device.gatt,emit)}BLE.decoder=d;BLE.decName=d.name}catch(e){log("!","WHOOP-Protokoll nicht verfügbar: "+e.message);
       try{const sd=new StandardHrDecoder();await sd.start(BLE.device.gatt,emit);BLE.decoder=sd;BLE.decName=sd.name}catch(_){}return"std"}}
   return BLE.decoder instanceof WhoopDecoder?"ok":"std"}
 async function syncStrap(){if(SYNCING)return;const b=$("strapSyncBtn");SYNCING=true;b.disabled=true;b.classList.add("spin");
