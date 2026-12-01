@@ -351,7 +351,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
 </head>
 <body>
 <header class="top">
-  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#ff7a3d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Eigenpuls</div>
+  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#ff7a3d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Eigenpuls<span id="brandWho" class="mute" style="font-weight:500;margin-left:6px"></span></div>
   <button class="pill" id="connBtn" aria-live="polite"><span class="dot" id="connDot"></span><span id="connTxt">Verbinden</span><span id="battTxt" class="mute num"></span></button>
   <a class="iconbtn" href="#einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
 </header>
@@ -633,6 +633,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
   <h1>Einstellungen</h1>
   <div class="card"><h2>Profil</h2>
     <div class="field"><label for="setAge">Alter</label><input id="setAge" type="number" inputmode="numeric" min="10" max="99"></div>
+    <div class="field"><label for="setProfile">Name<small>trennt die Sicherung, wenn mehrere Personen die App nutzen</small></label><input id="setProfile" type="text" autocomplete="given-name" maxlength="24" placeholder="z. B. Marven"></div>
     <div class="field"><label for="setSex">Geschlecht<small>für TRIMP und Kalorien</small></label><select id="setSex"><option value="m">männlich</option><option value="f">weiblich</option></select></div>
     <div class="field"><label for="setKg">Gewicht (kg)</label><input id="setKg" type="number" inputmode="decimal" min="30" max="250"></div>
     <div class="field"><label for="setCm">Größe (cm)</label><input id="setCm" type="number" inputmode="numeric" min="120" max="230"></div>
@@ -1081,11 +1082,13 @@ const dec=(v,n)=>v.toFixed(n==null?1:n).replace(".",",");
 $("ver").textContent=VERSION;
 
 /* ---------- Einstellungen ---------- */
-const DEF={age:35,sex:"m",kg:75,cm:178,max:"",rest:"",need:7.5,dec:"auto",sync:"1",re:"1",cad:105,thr:0.06,stepGoal:"",icuKey:"",icuAth:"",ghToken:"",ghGist:""};
+const DEF={age:35,sex:"m",kg:75,cm:178,max:"",rest:"",need:7.5,dec:"auto",sync:"1",re:"1",cad:105,thr:0.06,stepGoal:"",icuKey:"",icuAth:"",ghToken:"",ghGist:"",profile:""};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem("ep_settings")||"{}"))}catch(e){}
 let onSaveS=null;
-const saveS=(fromCloud)=>{if(!fromCloud)S._u=Date.now();try{localStorage.setItem("ep_settings",JSON.stringify(S))}catch(e){}if(!fromCloud&&onSaveS)onSaveS()};
+function paintWho(){const e=document.getElementById("brandWho");if(e)e.textContent=S.profile?"· "+String(S.profile).trim():""}
+
+const saveS=(fromCloud)=>{if(!fromCloud)S._u=Date.now();try{localStorage.setItem("ep_settings",JSON.stringify(S))}catch(e){}paintWho();if(!fromCloud&&onSaveS)onSaveS()};
 const stepRange=()=>(+S.age||35)<60?[8000,10000]:[6000,8000];
 const stepGoal=()=>+S.stepGoal||stepRange()[0];
 const maxHr=()=>+S.max||Math.round(208-0.7*(+S.age||35));
@@ -1179,7 +1182,7 @@ const Cloud=(()=>{let cdb=null,uid=null,q=Promise.resolve(),dayT=null,setT=null;
 /* ---------- Sicherung auf GitHub (privater Gist) – für Bluefy ----------
    Datei eigenpuls-daten.json: Einstellungen (ohne Schlüssel), Gewicht, Wecker, Checks, Aktivitäten, Nächte, Löschmarken.
    Dateien eigenpuls-minuten-JJJJ-MM.json: Minutenwerte des Monats, gzip+base64. Neuester Stand gewinnt (_u). */
-const Gist=(()=>{const API="https://api.github.com",DESC="Eigenpuls-Sicherung (privat)",ITEMS="eigenpuls-daten.json";
+const Gist=(()=>{const API="https://api.github.com",DESC0="Eigenpuls-Sicherung (privat)",ITEMS="eigenpuls-daten.json";const pname=()=>String(S.profile||"").trim(),DESCf=()=>pname()?DESC0+" – "+pname():DESC0;
   let busy=false,tmr=null,dirtyItems=false;const dirtyM=new Set();const st={state:"off",last:0,err:""};const raw=Cloud.raw;
   const on=()=>!!(S.ghToken&&S.ghGist)&&!(window.claude&&window.claude.use);
   const demo=()=>typeof L!=="undefined"&&L.demo;
@@ -1192,7 +1195,7 @@ const Gist=(()=>{const API="https://api.github.com",DESC="Eigenpuls-Sicherung (p
   const schedule=(ms)=>{if(!on()||demo())return;clearTimeout(tmr);tmr=setTimeout(()=>push().catch(()=>{}),ms||8000)};
   SYNC_HOOKS.item.push(()=>{dirtyItems=true;schedule()});SYNC_HOOKS.del.push(()=>{dirtyItems=true;schedule()});SYNC_HOOKS.min.push(t=>{dirtyM.add(mk(t));schedule(20000)});
   let onSaveSPrev=null;const hookSettings=()=>{if(onSaveS!==settingsHook){onSaveSPrev=onSaveS;onSaveS=settingsHook}};function settingsHook(){if(onSaveSPrev)onSaveSPrev();dirtyItems=true;schedule()}
-  async function itemsDoc(){const c=Object.assign({},S);delete c.icuKey;delete c.ghToken;delete c.ghGist;const o={app:"eigenpuls",v:1,_u:Date.now(),settings:c,stores:{},tombs:((await raw.get("meta","tombs"))||{m:{}}).m};
+  async function itemsDoc(){const c=Object.assign({},S);delete c.icuKey;delete c.ghToken;delete c.ghGist;const o={app:"eigenpuls",v:1,profile:pname(),_u:Date.now(),settings:c,stores:{},tombs:((await raw.get("meta","tombs"))||{m:{}}).m};
     for(const s of CLOUD_ST)o.stores[s]=await raw.all(s);return JSON.stringify(o)}
   async function monthDoc(m){const [a,b]=mStart(m),rows=await raw.range("minutes",a,b);return {u:Date.now(),txt:JSON.stringify({m,_u:Date.now(),n:rows.length,z:await gz(JSON.stringify(rows))})}}
   async function push(){if(!on()||demo())return;if(busy){schedule(3000);return}if(!dirtyItems&&!dirtyM.size)return;busy=true;st.state="busy";paint();
@@ -1207,9 +1210,10 @@ const Gist=(()=>{const API="https://api.github.com",DESC="Eigenpuls-Sicherung (p
   async function fileText(f){if(!f)return null;if(!f.truncated&&f.content!=null)return f.content;const r=await fetch(f.raw_url);if(!r.ok)throw new Error("GitHub-Datei nicht lesbar ("+r.status+")");return r.text()}
   async function pull(){const g=await gh("/gists/"+S.ghGist);let changed=0;const files=g.files||{};
     const it=files[ITEMS]?JSON.parse(await fileText(files[ITEMS])):null;
+    if(it&&it.profile!=null&&it.profile!==pname())throw new Error("Diese Sicherung gehört zu „"+(it.profile||"ohne Namen")+"“ – trag in den Einstellungen deinen eigenen Namen ein und verbinde neu");
     if(it&&it.stores){const tb=(await raw.get("meta","tombs"))||{k:"tombs",m:{}};const rt=it.tombs||{};
       for(const [k,u] of Object.entries(rt))if(!(tb.m[k]>=u))tb.m[k]=u;await raw.put("meta",tb);
-      if(it.settings&&(it.settings._u||0)>(S._u||0)){const keep={icuKey:S.icuKey,ghToken:S.ghToken,ghGist:S.ghGist};Object.assign(S,it.settings,keep);saveS(true);changed++}
+      if(it.settings&&(it.settings._u||0)>(S._u||0)){const keep={icuKey:S.icuKey,ghToken:S.ghToken,ghGist:S.ghGist,profile:S.profile};Object.assign(S,it.settings,keep);saveS(true);changed++}
       else if((S._u||0)>((it.settings&&it.settings._u)||0))dirtyItems=true;
       for(const s of CLOUD_ST){const key=STORES[s],rem=new Map((it.stores[s]||[]).map(v=>[String(v[key]),v])),loc=new Map((await raw.all(s)).map(v=>[String(v[key]),v]));
         for(const [k,r] of rem){const l=loc.get(k);loc.delete(k);const lu=(l&&l._u)||0,tu=tb.m[s+"|"+k]||0;
@@ -1230,8 +1234,8 @@ const Gist=(()=>{const API="https://api.github.com",DESC="Eigenpuls-Sicherung (p
       st.state==="busy"?"Sichere auf GitHub …":st.err?"Letzte Sicherung fehlgeschlagen: "+st.err+". Lokal ist alles gespeichert; neuer Versuch beim nächsten Speichern.":
       "Automatische Sicherung aktiv"+(st.last?" · zuletzt "+fmtDate(st.last,{weekday:"short"})+" "+fmtTime(st.last):"")}
   async function connect(){if(!S.ghToken)throw new Error("Bitte zuerst den GitHub-Schlüssel eintragen.");
-    await gh("/user");let id=null;for(let page=1;page<=5&&!id;page++){const list=await gh("/gists?per_page=100&page="+page);const f=list.find(g=>g.description===DESC&&g.files&&g.files[ITEMS]);if(f)id=f.id;if(list.length<100)break}
-    let found=!!id;if(!id){const g=await gh("/gists",{method:"POST",body:JSON.stringify({description:DESC,public:false,files:{[ITEMS]:{content:await itemsDoc()}}})});id=g.id}
+    await gh("/user");let id=null;for(let page=1;page<=5&&!id;page++){const list=await gh("/gists?per_page=100&page="+page);const f=list.find(g=>g.description===DESCf()&&g.files&&g.files[ITEMS]);if(f)id=f.id;if(list.length<100)break}
+    let found=!!id;if(!id){const g=await gh("/gists",{method:"POST",body:JSON.stringify({description:DESCf(),public:false,files:{[ITEMS]:{content:await itemsDoc()}}})});id=g.id}
     S.ghGist=id;saveS();return found}
   async function init(after){paint();if(!on())return;hookSettings();st.state="busy";paint();
     try{const n=await pull();st.state="on";st.last=Date.now();st.err="";paint();if(n&&after)await after();if(dirtyItems||dirtyM.size)await push()}
@@ -2341,7 +2345,7 @@ function stackChart(fig,weeks,sports){const svg=fig.querySelector("svg"),W=fig.c
   fig._pts=weeks.map((w,i)=>({px:X(i),py:Y(tot[i]),t:"KW "+isoWeek(w.x)+" · ab "+fmtDate(w.x,{day:"numeric",month:"short"})+(w.parts.size?" · "+[...w.parts].map(([k,v])=>k+" "+dec(v)+" h").join(", "):""),v:dec(tot[i])+" h Training",c:"#ff7a3d"}));fig._refresh&&fig._refresh()}
 new ResizeObserver(()=>{if($("s-training").classList.contains("on"))renderTrainingHistory()}).observe($("fTH"));
 
-const FIELDS={setAge:"age",setSex:"sex",setKg:"kg",setCm:"cm",setMax:"max",setRest:"rest",setNeed:"need",setDec:"dec",setSync:"sync",setRe:"re",setCad:"cad",setThr:"thr",setStepGoal:"stepGoal",setIcuKey:"icuKey",setIcuAth:"icuAth",setGhToken:"ghToken"};
+const FIELDS={setProfile:"profile",setAge:"age",setSex:"sex",setKg:"kg",setCm:"cm",setMax:"max",setRest:"rest",setNeed:"need",setDec:"dec",setSync:"sync",setRe:"re",setCad:"cad",setThr:"thr",setStepGoal:"stepGoal",setIcuKey:"icuKey",setIcuAth:"icuAth",setGhToken:"ghToken"};
 async function renderSettings(){Cloud.paint();Gist.paint();Object.entries(FIELDS).forEach(([id,k])=>{$(id).value=S[k]});$("maxHint").textContent="leer = 208 − 0,7 × Alter = "+Math.round(208-0.7*(+S.age||35));
   const nm=(await DB.all("minutes")).length,ls=await DB.get("meta","lastSync");
   $("dataCount").textContent=nm.toLocaleString("de-DE")+" Minuten · "+Object.keys(SLEEPS).length+" Nächte · "+CHECKS.length+" Checks · "+SESSIONS.length+" Aktivitäten · "+(DB.persistent()?"IndexedDB":"nur im Arbeitsspeicher – bitte Backups machen");
@@ -2368,7 +2372,7 @@ $("wipeBtn").onclick=()=>$("wipeConfirm").classList.remove("hide");$("wipeNo").o
 $("wipeYes").onclick=async()=>{for(const s of Object.keys(STORES))await DB.clear(s);await reload();$("wipeConfirm").classList.add("hide");renderSettings();toast("Alle Daten gelöscht")};
 
 /* ---------- Start ---------- */
-(async()=>{await DB.open();await reload();await backfill();route();updateCheckHint();Cloud.init(async()=>{await reload();await backfill();route();toast("Daten aus deinem Claude-Konto geladen")});Gist.init(async()=>{await reload();await backfill();route();toast("Daten von GitHub geladen")});
+(async()=>{paintWho();await DB.open();await reload();await backfill();route();updateCheckHint();Cloud.init(async()=>{await reload();await backfill();route();toast("Daten aus deinem Claude-Konto geladen")});Gist.init(async()=>{await reload();await backfill();route();toast("Daten von GitHub geladen")});
   let seen=false;try{seen=sessionStorage.getItem("ep_nobt")==="1"}catch(e){}
   if(!("bluetooth" in navigator)&&!seen)showNoBt()})();
 addEventListener("pagehide",()=>{flushMinute();if(BLE.decoder&&BLE.state==="on")BLE.decoder.stop()});
