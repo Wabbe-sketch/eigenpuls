@@ -664,6 +664,8 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
   <div class="card"><h2>Strap</h2>
     <div class="field"><label for="setDec">Decoder<small>Auto erkennt WHOOP 4.0 und 5.0/MG, sonst Standard-HF</small></label><select id="setDec"><option value="auto">Auto</option><option value="whoop">WHOOP 4.0</option><option value="whoop5">WHOOP 5.0 / MG</option><option value="standard">Standard (0x180D)</option></select></div>
     <div class="field"><label for="setSync">Beim Verbinden Daten laden<small>Nacht und Tag vom Strap holen</small></label><select id="setSync"><option value="1">An</option><option value="0">Aus</option></select></div>
+    <div class="field"><label for="setAuto">Bekannten Strap beim Öffnen verbinden<small id="autoHint">verbindet ohne Auswahlliste, wenn der Browser es erlaubt</small></label><select id="setAuto"><option value="1">An</option><option value="0">Aus</option></select></div>
+    <div class="field"><label>Gemerkter Strap<small id="lastDevTxt">–</small></label><button class="btn ghost" id="forgetDev" type="button">Vergessen</button></div>
     <div class="field"><label for="setRe">Automatisch neu verbinden</label><select id="setRe"><option value="1">An</option><option value="0">Aus</option></select></div>
     <p class="note">Nur eine App kann gleichzeitig verbunden sein – schließe vorher die offizielle WHOOP-App. Geladene Daten bestätigt Eigenpuls dem Strap; er gibt sie danach nicht noch einmal aus.</p>
     <div class="row"><button class="btn ghost" id="syncBtn">Jetzt Daten laden</button><button class="btn ghost" id="bcBtn">HF-Broadcast einschalten</button></div>
@@ -1113,7 +1115,7 @@ const dec=(v,n)=>v.toFixed(n==null?1:n).replace(".",",");
 $("ver").textContent=VERSION;
 
 /* ---------- Einstellungen ---------- */
-const DEF={age:35,sex:"m",kg:75,cm:178,max:"",rest:"",need:7.5,dec:"auto",sync:"1",re:"1",cad:105,thr:0.06,stepGoal:"",icuKey:"",icuAth:"",ghToken:"",ghGist:"",profile:""};
+const DEF={age:35,sex:"m",kg:75,cm:178,max:"",rest:"",need:7.5,dec:"auto",sync:"1",re:"1",cad:105,thr:0.06,stepGoal:"",icuKey:"",icuAth:"",ghToken:"",ghGist:"",profile:"",autoConn:"1"};
 let S=Object.assign({},DEF);
 try{Object.assign(S,JSON.parse(localStorage.getItem("ep_settings")||"{}"))}catch(e){}
 let onSaveS=null;
@@ -1892,7 +1894,7 @@ async function connect(){
   try{setConn("wait","Suche …");
     /* requestDevice muss direkt im Tipp-Ereignis laufen – vorher kein await, sonst verwirft Safari/Bluefy die Geste */
     const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"WHOOP"},{services:["heart_rate"]}],optionalServices:[EP.W.SVC,EP.W.SVC_ALT,EP.W5.SVC,"heart_rate","battery_service"]});
-    BLE.device=dev;BLE.manual=false;if(S.lastDev!==dev.id){S.lastDev=dev.id;saveS()}dev.addEventListener("gattserverdisconnected",onDisc);await attach();
+    BLE.device=dev;BLE.manual=false;if(S.lastDev!==dev.id||S.lastDevName!==dev.name){S.lastDev=dev.id;S.lastDevName=dev.name||"";saveS()}dev.addEventListener("gattserverdisconnected",onDisc);await attach();
   }catch(e){log("!",e.name+": "+e.message);setConn("off","Verbinden");
     if(e.name==="NotFoundError"&&/cancel/i.test(e.message))return;
     if(e.name==="SecurityError"||/permissions policy|not allowed|disallowed|feature policy/i.test(e.message))return showNoBt(true);
@@ -2323,6 +2325,13 @@ async function paintBattery(){let b=null;try{b=await DB.get("meta","battery")}ca
   $("homeBatt").classList.toggle("low",v!=null&&v<=20);
   const live=BLE.state==="on"&&BLE.battery!=null;$("homeBattAge").textContent=live||!b?"":"· "+(Date.now()-b.ts<20*3600e3?"Stand "+fmtTime(b.ts):fmtDate(b.ts));}
 $("homeBatt").onclick=()=>sheet("Akku des Straps",'<p>'+(BLE.state==="on"&&BLE.battery!=null?"Aktuell "+BLE.battery+" %.":"Zeigt den Stand der letzten Verbindung. Mit ↻ verbindest du den Strap und aktualisierst ihn.")+'</p><p class="sub">Grob auch am Strap selbst: zweimal tippen – grün über 50 %, gelb 20–49 %, rot darunter.</p>');
+/* Gemerkten Strap ohne Auswahlliste verbinden (Chrome: navigator.bluetooth.getDevices; Bluefy ggf. nicht) */
+async function autoConnectKnown(){if(S.autoConn==="0"||!S.lastDev||BLE.state!=="off"&&BLE.state!==undefined)return false;
+  if(!("bluetooth" in navigator)||!navigator.bluetooth.getDevices)return false;
+  try{const d=(await navigator.bluetooth.getDevices()).find(x=>x.id===S.lastDev);if(!d)return false;BLE.device=d;BLE.manual=false;d.addEventListener("gattserverdisconnected",onDisc);
+    log("·","Verbinde gemerkten Strap "+(d.name||""));await attach();return true}catch(e){log("!","Automatisch verbinden: "+e.message);setConn("off","Verbinden");return false}}
+function paintLastDev(){const el=$("lastDevTxt");if(el)el.textContent=S.lastDev?(S.lastDevName||"Strap")+(navigator.bluetooth&&navigator.bluetooth.getDevices?"":" · dieser Browser verbindet nur per Tipp"):"keiner";}
+$("forgetDev").onclick=()=>{S.lastDev="";S.lastDevName="";saveS();paintLastDev();toast("Strap vergessen")};
 /* Stellt sicher, dass der Strap wirklich verbunden ist und mit dem WHOOP-Protokoll läuft (nicht nur Standard-Puls). */
 async function ensureWhoop(){if(!("bluetooth" in navigator))return"nobt";
   if(BLE.device&&BLE.state==="on"&&!BLE.device.gatt.connected){log("·","Anzeige sagte verbunden, Verbindung war aber weg – verbinde neu");setConn("off","Verbinden")}
@@ -2408,8 +2417,8 @@ function stackChart(fig,weeks,sports){const svg=fig.querySelector("svg"),W=fig.c
   fig._pts=weeks.map((w,i)=>({px:X(i),py:Y(tot[i]),t:"KW "+isoWeek(w.x)+" · ab "+fmtDate(w.x,{day:"numeric",month:"short"})+(w.parts.size?" · "+[...w.parts].map(([k,v])=>k+" "+dec(v)+" h").join(", "):""),v:dec(tot[i])+" h Training",c:"#ff7a3d"}));fig._refresh&&fig._refresh()}
 new ResizeObserver(()=>{if($("s-training").classList.contains("on"))renderTrainingHistory()}).observe($("fTH"));
 
-const FIELDS={setProfile:"profile",setAge:"age",setSex:"sex",setKg:"kg",setCm:"cm",setMax:"max",setRest:"rest",setNeed:"need",setDec:"dec",setSync:"sync",setRe:"re",setCad:"cad",setThr:"thr",setStepGoal:"stepGoal",setIcuKey:"icuKey",setIcuAth:"icuAth",setGhToken:"ghToken"};
-async function renderSettings(){Cloud.paint();Gist.paint();Object.entries(FIELDS).forEach(([id,k])=>{$(id).value=S[k]});$("maxHint").textContent="leer = 208 − 0,7 × Alter = "+Math.round(208-0.7*(+S.age||35));
+const FIELDS={setAuto:"autoConn",setProfile:"profile",setAge:"age",setSex:"sex",setKg:"kg",setCm:"cm",setMax:"max",setRest:"rest",setNeed:"need",setDec:"dec",setSync:"sync",setRe:"re",setCad:"cad",setThr:"thr",setStepGoal:"stepGoal",setIcuKey:"icuKey",setIcuAth:"icuAth",setGhToken:"ghToken"};
+async function renderSettings(){Cloud.paint();Gist.paint();paintLastDev();Object.entries(FIELDS).forEach(([id,k])=>{$(id).value=S[k]});$("maxHint").textContent="leer = 208 − 0,7 × Alter = "+Math.round(208-0.7*(+S.age||35));
   const nm=(await DB.all("minutes")).length,ls=await DB.get("meta","lastSync");
   $("dataCount").textContent=nm.toLocaleString("de-DE")+" Minuten · "+Object.keys(SLEEPS).length+" Nächte · "+CHECKS.length+" Checks · "+SESSIONS.length+" Aktivitäten · "+(DB.persistent()?"IndexedDB":"nur im Arbeitsspeicher – bitte Backups machen");
   $("lastSync").textContent=ls?"Zuletzt geladen: "+fmtDate(ls.ts)+" "+fmtTime(ls.ts)+" ("+ls.recs.toLocaleString("de-DE")+" Datensätze)":"Noch nie vom Strap geladen."}
@@ -2435,7 +2444,7 @@ $("wipeBtn").onclick=()=>$("wipeConfirm").classList.remove("hide");$("wipeNo").o
 $("wipeYes").onclick=async()=>{for(const s of Object.keys(STORES))await DB.clear(s);await reload();$("wipeConfirm").classList.add("hide");renderSettings();toast("Alle Daten gelöscht")};
 
 /* ---------- Start ---------- */
-(async()=>{paintWho();await DB.open();await reload();await backfill();route();updateCheckHint();Cloud.init(async()=>{await reload();await backfill();route();toast("Daten aus deinem Claude-Konto geladen")});Gist.init(async()=>{await reload();await backfill();route();toast("Daten von GitHub geladen")});
+(async()=>{paintWho();await DB.open();await reload();await backfill();route();updateCheckHint();setTimeout(()=>autoConnectKnown(),800);Cloud.init(async()=>{await reload();await backfill();route();toast("Daten aus deinem Claude-Konto geladen")});Gist.init(async()=>{await reload();await backfill();route();toast("Daten von GitHub geladen")});
   let seen=false;try{seen=sessionStorage.getItem("ep_nobt")==="1"}catch(e){}
   if(!("bluetooth" in navigator)&&!seen)showNoBt()})();
 addEventListener("pagehide",()=>{flushMinute();if(BLE.decoder&&BLE.state==="on")BLE.decoder.stop()});
