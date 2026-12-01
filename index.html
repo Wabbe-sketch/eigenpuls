@@ -610,8 +610,9 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <div class="apbar"><button class="aplink" id="alEdit">Bearbeiten</button><button class="aplink apadd" id="alAdd" aria-label="Wecker hinzufügen">+</button></div>
     <h1 class="aptitle">Wecker</h1>
     <p class="apstatus" id="alStatus"></p>
+    <button class="btn ghost wide" id="alTest" style="margin:6px 0 4px">Vibration am Strap testen</button>
     <ul class="aplist" id="alList"></ul>
-    <p class="apnote">Der Strap vibriert zur Weckzeit – auch wenn Eigenpuls geschlossen ist. Er speichert immer nur den nächsten Wecker; Eigenpuls überträgt ihn bei jedem Verbinden und nach jeder Änderung. Ist Eigenpuls zur Weckzeit geöffnet, klingelt zusätzlich ein Ton.</p>
+    <p class="apnote">Der Strap vibriert zur Weckzeit – auch wenn Eigenpuls geschlossen ist. Er speichert immer nur den nächsten Wecker; Eigenpuls überträgt ihn bei jedem Verbinden und nach jeder Änderung. Ist Eigenpuls zur Weckzeit geöffnet, klingelt zusätzlich ein Ton. <b>Ausschalten:</b> zweimal kräftig oben auf den Strap tippen – sonst endet die Vibration nach etwa 30 Sekunden von selbst. Verbinde den Strap abends einmal, damit der nächste Wecker sicher übertragen ist.</p>
   </div>
 </section>
 
@@ -761,6 +762,8 @@ var EP = (function(){
     return new Uint8Array([0xAA,lb[0],lb[1],crc8(lb)].concat(body,le32(crc32(body))));
   }
   /* Strap-Wecker: SET_ALARM_TIME (66) mit [0x01][Unix-Sekunden u32 LE][0 u32] – Testvektor aa100057236d4201d0366566 00000000 f62deb81 (bWanShiTong) */
+  /* WHOOP 5.0/MG SET_ALARM_TIME Revision 4 (20 Byte, whoop-rs): [04][id][u32 unix][u16 subsek][8 Effekte 47,152][u16 0][Wiederholungen 7][Dauer 30 s] */
+  function alarmBody5(unix,id){var b=[4,id||1].concat(le32(unix),[0,0],[47,152,0,0,0,0,0,0],[0,0],[7,30]);return b}
   function buildAlarm(seq,unix){return buildCmd(seq,CMD.SET_ALARM_TIME,[1].concat(le32(unix),[0,0,0,0]))}
   /* Nächster Termin eines Weckers; days: 0 = Montag … 6 = Sonntag */
   function nextAlarmTs(a,now){var d=new Date(now);for(var i=0;i<8;i++){var c=new Date(d.getFullYear(),d.getMonth(),d.getDate()+i,a.h,a.m,0,0);if(c.getTime()<=now)continue;
@@ -1096,7 +1099,7 @@ var EP = (function(){
     if(!out.length)out.push({tone:"ok",text:"Noch zu wenig Daten. Nach einigen Nächten mit dem Strap erscheinen hier deine Muster."});
     return out;
   }
-  return {R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
+  return {alarmBody5:alarmBody5,R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
     mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
@@ -1720,16 +1723,18 @@ $("alDelete").onclick=async()=>{await DB.del("alarms",AL.id);closeAlarm();await 
 /* Strap-Wecker übertragen */
 async function pushStrapAlarm(){const w=BLE.decoder instanceof WhoopDecoder&&BLE.state==="on";if(!w){if(location.hash==="#wecker")renderAlarms();return}
   const nx=nextAlarm();
-  try{if(nx){const unix=Math.floor(nx.ts/1000);await BLE.decoder.sendRaw(EP.buildAlarm(BLE.decoder.seq++,unix),"ALARM "+new Date(nx.ts).toISOString());STRAP_AL={k:"strapAlarm",ts:nx.ts,at:Date.now()}}
-    else{if(STRAP_AL&&STRAP_AL.ts)await BLE.decoder.send(EP.CMD.DISABLE_ALARM,[0]);STRAP_AL={k:"strapAlarm",ts:null,at:Date.now()}}
+  try{if(nx){const unix=Math.floor(nx.ts/1000);await BLE.decoder.setAlarm(unix);STRAP_AL={k:"strapAlarm",ts:nx.ts,at:Date.now()}}
+    else{if(STRAP_AL&&STRAP_AL.ts)await BLE.decoder.clearAlarm();STRAP_AL={k:"strapAlarm",ts:null,at:Date.now()}}
     await DB.put("meta",STRAP_AL)}catch(e){log("!","Wecker übertragen: "+e.message)}
   if(location.hash==="#wecker")renderAlarms()}
+$("alTest").onclick=async()=>{if(!(BLE.decoder&&BLE.decoder.buzz&&BLE.state==="on")){toast("Zuerst den Strap verbinden");return}
+  try{await BLE.decoder.buzz();toast("Strap sollte jetzt vibrieren")}catch(e){toast("Vibration fehlgeschlagen: "+e.message)}};
 /* Klingeln in der App (nur wenn geöffnet) */
 let lastAlarmCheck=Date.now(),actx=null,beepT=null,RINGING=null;
 document.addEventListener("pointerdown",()=>{try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume()}catch(e){}},{passive:true});
 function beep(){try{if(!actx)return;const t=actx.currentTime;[0,.25,.5].forEach(o=>{const g=actx.createGain(),os=actx.createOscillator();os.type="sine";os.frequency.value=880;g.gain.setValueAtTime(0,t+o);g.gain.linearRampToValueAtTime(.3,t+o+.02);g.gain.linearRampToValueAtTime(0,t+o+.18);os.connect(g).connect(actx.destination);os.start(t+o);os.stop(t+o+.2)})}catch(e){}}
 function ringAlarm(a,ts){RINGING={a,ts};$("ringLabel").textContent=a.label||"Wecker";$("ringTime").textContent=fmtTime(ts);$("ringSnooze").classList.toggle("hide",a.snooze===false);
-  $("alRing").classList.add("on");beep();clearInterval(beepT);beepT=setInterval(beep,1500);try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}}
+  $("alRing").classList.add("on");beep();clearInterval(beepT);let bz=0;const sb=()=>{if(BLE.decoder&&BLE.decoder.buzz&&BLE.state==="on"&&bz++%4===0)BLE.decoder.buzz().catch(()=>{})};sb();beepT=setInterval(()=>{beep();sb()},1500);try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}}
 async function stopRing(snooze){clearInterval(beepT);$("alRing").classList.remove("on");const r=RINGING;RINGING=null;
   SNOOZE=snooze&&r?{ts:Date.now()+9*60e3,a:r.a}:null;if(snooze)toast("Schlummern bis "+fmtTime(SNOOZE.ts));await pushStrapAlarm()}
 $("ringStop").onclick=()=>stopRing(false);$("ringSnooze").onclick=()=>stopRing(true);
@@ -1860,7 +1865,7 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
           if(f.type===40){const r=EP.parseRealtime(f.frame);if(r){emit.hr(r.hr);emit.rr(r.rr)}}
           else if(f.type===47){const vs=this.vstat||(this.vstat={});const vk="v"+f.seq;if(!vs[vk]){vs[vk]={n:0,ok:0};log("·","Erster Verlaufssatz "+vk+" ("+f.frame.length+" B)",f.raw||f.frame)}vs[vk].n++;if([20,21,25,26].includes(f.seq)){if(SY.on)armSyncTimeout();return}const r=EP.parseHistorical(f.frame,Date.now(),SY.layout);if(r){vs[vk].ok++;SY.layout=r.layout;onHistRecord(r)}else if(++SY.bad<=5)log("!","Historie nicht lesbar",f.frame);if(SY.on)armSyncTimeout()}
           else if(f.type===49)this.onMeta(f);
-          else if(f.type===48)log("·","Event "+(EP.EVT[f.body[2]]||f.body[2]));
+          else if(f.type===48){log("·","Event "+(EP.EVT[f.body[2]]||f.body[2]));if(f.body[2]===57){log("·","Strap-Wecker hat ausgelöst");if(STRAP_AL&&STRAP_AL.ts&&Math.abs(Date.now()-STRAP_AL.ts)<36e5){STRAP_AL.fired=Date.now();DB.put("meta",STRAP_AL).catch(()=>{})}setTimeout(()=>pushStrapAlarm(),5000)}}
           else if(f.type===36){log("·","Antwort auf Kommando "+f.body[2],f.frame);if(f.body[2]===EP.CMD.GET_BATTERY_LEVEL&&f.body.length>=7){const v=this.gen===5?f.body[5]:(f.body[5]|(f.body[6]<<8))/10;if(v>=0&&v<=100&&BLE.battSrc!=="std")setBattery(Math.round(v),"whoop")}}})};
       ch.addEventListener("characteristicvaluechanged",h);await ch.startNotifications();this.chs.push([ch,h])}catch(e){log("!",lab+" nicht verfügbar: "+e.message)}}
     await this.postSub();
@@ -1869,6 +1874,9 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
     if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst()});SY.buf.clear()}syncUi("Lade gespeicherte Daten …",0);armSyncTimeout()}
     else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
     else if(m.kind===3){this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
+  async setAlarm(unix){return this.sendRaw(EP.buildAlarm(this.seq++,unix),"WECKER "+new Date(unix*1000).toISOString())}
+  async clearAlarm(){return this.send(EP.CMD.DISABLE_ALARM,[0])}
+  async buzz(){return this.send(79,[2,3,0,0,0])}/* RUN_HAPTICS_PATTERN: Muster 2 = Wecker-Vibration */
   async sendRaw(p,label){log("▶",label,p);return this.cmd.writeValueWithResponse?this.cmd.writeValueWithResponse(p):this.cmd.writeValue(p)}
   async send(cmd,payload){return this.sendRaw(EP.buildCmd(this.seq++,cmd,payload),"CMD "+cmd)}
   async stop(){try{await this.send(EP.CMD.TOGGLE_REALTIME_HR,[0])}catch(e){}for(const [ch,h] of this.chs){try{ch.removeEventListener("characteristicvaluechanged",h);await ch.stopNotifications()}catch(e){}}this.chs=[]}}
@@ -1883,7 +1891,10 @@ class Whoop5Decoder extends WhoopDecoder{constructor(){super();this.name="WHOOP 
     await this.send(EP.CMD.TOGGLE_REALTIME_HR,[1]);
     try{await this.send(63,[0])}catch(e){}/* Rohdatenstrom aus – spart Akku und Funkzeit */
     try{await this.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}}
-  async send(cmd,payload){return this.sendRaw(EP.buildCmd5(this.seq++,cmd,payload),"CMD "+cmd)}}
+  async send(cmd,payload){return this.sendRaw(EP.buildCmd5(this.seq++,cmd,payload),"CMD "+cmd)}
+  async setAlarm(unix){return this.sendRaw(EP.buildCmd5(this.seq++,EP.CMD.SET_ALARM_TIME,EP.alarmBody5(unix,1)),"WECKER "+new Date(unix*1000).toISOString())}
+  async clearAlarm(){return this.send(EP.CMD.DISABLE_ALARM,[2,0xFF])}
+  async buzz(){return this.send(0x13,[1,47,152,0,0,0,0,0,0,0,0,0])}}/* 5.0 vibriert nur mit dem „maverick“-Befehl 0x13 */
 const emit={hr:v=>{if(!L.demo)onHr(v)},rr:a=>{if(!L.demo)onRR(a)}};
 
 async function connect(){
