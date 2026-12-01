@@ -1826,7 +1826,7 @@ function armSyncTimeout(){clearTimeout(SY.timer);SY.timer=setTimeout(async()=>{i
 async function afterSync(){SY.lastRecs=SY.recs;await DB.put("meta",{k:"lastSync",ts:Date.now(),recs:SY.recs});
   if(SY.est&&SY.est.acts.length){const a=SY.est.acts.slice().sort((x,y)=>x-y),q=f=>a[Math.floor(a.length*f)].toFixed(3);log("·","Bewegung (g) Perzentile 50/75/90/99: "+q(.5)+" / "+q(.75)+" / "+q(.9)+" / "+q(.99)+" · Datensätze mit Bewegung: "+SY.motion)}
   const fromKey=EP.dayKey((SY.first||Date.now())-D);for(const s of Object.values(SLEEPS)){if(!s.manual&&s.id>=fromKey)await DB.del("sleeps",s.id)}await reload();await backfill();
-  toast(SY.recs.toLocaleString("de-DE")+" Datensätze vom Strap geladen");const t=(location.hash||"#heute").slice(1);if(["heute","schlaf","recovery","strain","verlauf",""].includes(t))route()}
+  toast("Aktualisiert");const t=(location.hash||"#heute").slice(1);if(["heute","schlaf","recovery","strain","verlauf",""].includes(t))route()}
 async function startSync(){if(!(BLE.decoder instanceof WhoopDecoder)){toast("Laden geht nur mit dem WHOOP-Decoder");return}
   Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),lastRecs:0});SY.buf.clear();syncUi("Frage gespeicherte Daten ab …",0);
   try{await BLE.decoder.send(EP.CMD.SEND_HISTORICAL_DATA,[0])}catch(e){log("!","Sync-Start: "+e.message)}armSyncTimeout()}
@@ -2338,7 +2338,7 @@ async function syncStrap(){if(SYNCING)return;const b=$("strapSyncBtn");SYNCING=t
     if(r==="nobt"){toast("Bluetooth gibt es hier nicht – öffne die App in Bluefy");return}
     if(r==="std"){toast("Strap verbunden, liefert aber nur Live-Puls. Einstellungen → Decoder auf „Auto“ oder „WHOOP“, dann trennen und neu verbinden.");return}
     if(r==="ok"){try{await BLE.decoder.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}
-      if(!SY.on)await startSync();await waitSync(300e3);await reload();route();toast(SY.lastRecs?SY.lastRecs.toLocaleString("de-DE")+" Datensätze vom Strap geladen":"Keine neuen Daten auf dem Strap")}
+      if(!SY.on)await startSync();await waitSync(300e3);await reload();route();toast("Aktualisiert")}
     else toast("Strap nicht erreichbar – liegt er in der Nähe und ist die WHOOP-App geschlossen?")}
   finally{SYNCING=false;b.disabled=false;b.classList.remove("spin");paintBattery()}}
 $("strapSyncBtn").onclick=syncStrap;
@@ -2349,7 +2349,7 @@ async function syncAll(){if(SYNCING)return;SYNCING=true;const btn=$("syncAllBtn"
     else{st.textContent="Prüfe Strap-Verbindung …";const r=await ensureWhoop();
       if(r==="std")lines.push("Whoop: Strap verbunden, liefert aber nur Live-Puls – Decoder in den Einstellungen auf „Auto“ oder „WHOOP“ stellen und neu verbinden.");
       else if(r==="ok"){st.textContent="Lade Whoop-Daten vom Strap …";if(!SY.on)await startSync();await waitSync(300e3);
-        lines.push(SY.lastRecs?"Whoop: "+SY.lastRecs.toLocaleString("de-DE")+" Datensätze vom Strap geladen.":"Whoop: keine neuen Daten auf dem Strap.")}
+        lines.push("Whoop: aktualisiert.")}
       else lines.push("bluetooth" in navigator?"Whoop: nicht verbunden – es werden die zuletzt geladenen Daten verwendet.":"Whoop: Bluetooth gibt es in dieser Ansicht nicht – öffne die App in Bluefy.")}
     if(!S.icuKey)lines.push("Garmin: noch nicht eingerichtet (Einstellungen → Garmin automatisch).");
     else{st.textContent="Suche neue Garmin-Einheiten …";const last=await DB.get("meta","icuLast"),oldest=EP.dayKey((last?last.ts:Date.now()-14*D)-2*D),newest=EP.dayKey(Date.now()+D);
