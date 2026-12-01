@@ -612,7 +612,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <p class="apstatus" id="alStatus"></p>
     <button class="btn ghost wide" id="alTest" style="margin:6px 0 4px">Vibration am Strap testen</button>
     <ul class="aplist" id="alList"></ul>
-    <p class="apnote">Der Strap vibriert zur Weckzeit – auch wenn Eigenpuls geschlossen ist. Er speichert immer nur den nächsten Wecker; Eigenpuls überträgt ihn bei jedem Verbinden und nach jeder Änderung. Ist Eigenpuls zur Weckzeit geöffnet, klingelt zusätzlich ein Ton. <b>Ausschalten:</b> zweimal kräftig oben auf den Strap tippen – sonst endet die Vibration nach etwa 30 Sekunden von selbst. Verbinde den Strap abends einmal, damit der nächste Wecker sicher übertragen ist.</p>
+    <p class="apnote">Der Strap vibriert zur Weckzeit – auch wenn Eigenpuls geschlossen ist. Er speichert immer nur den nächsten Wecker; Eigenpuls überträgt ihn bei jedem Verbinden und nach jeder Änderung. <b>Ausschalten:</b> zweimal kräftig oben auf den Strap tippen – sonst endet die Vibration nach etwa 30 Sekunden von selbst. Verbinde den Strap abends einmal, damit der nächste Wecker sicher übertragen ist.</p>
   </div>
 </section>
 
@@ -1734,7 +1734,7 @@ let lastAlarmCheck=Date.now(),actx=null,beepT=null,RINGING=null;
 document.addEventListener("pointerdown",()=>{try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume()}catch(e){}},{passive:true});
 function beep(){try{if(!actx)return;const t=actx.currentTime;[0,.25,.5].forEach(o=>{const g=actx.createGain(),os=actx.createOscillator();os.type="sine";os.frequency.value=880;g.gain.setValueAtTime(0,t+o);g.gain.linearRampToValueAtTime(.3,t+o+.02);g.gain.linearRampToValueAtTime(0,t+o+.18);os.connect(g).connect(actx.destination);os.start(t+o);os.stop(t+o+.2)})}catch(e){}}
 function ringAlarm(a,ts){RINGING={a,ts};$("ringLabel").textContent=a.label||"Wecker";$("ringTime").textContent=fmtTime(ts);$("ringSnooze").classList.toggle("hide",a.snooze===false);
-  $("alRing").classList.add("on");beep();clearInterval(beepT);let bz=0;const sb=()=>{if(BLE.decoder&&BLE.decoder.buzz&&BLE.state==="on"&&bz++%4===0)BLE.decoder.buzz().catch(()=>{})};sb();beepT=setInterval(()=>{beep();sb()},1500);try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}}
+  $("alRing").classList.add("on");clearInterval(beepT);let bz=0;const sb=()=>{if(BLE.decoder&&BLE.decoder.buzz&&BLE.state==="on"&&bz++%4===0)BLE.decoder.buzz().catch(()=>{})};sb();beepT=setInterval(sb,1500);/* kein Ton – nur Vibration */try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}}
 async function stopRing(snooze){clearInterval(beepT);$("alRing").classList.remove("on");const r=RINGING;RINGING=null;
   SNOOZE=snooze&&r?{ts:Date.now()+9*60e3,a:r.a}:null;if(snooze)toast("Schlummern bis "+fmtTime(SNOOZE.ts));await pushStrapAlarm()}
 $("ringStop").onclick=()=>stopRing(false);$("ringSnooze").onclick=()=>stopRing(true);
