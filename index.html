@@ -817,7 +817,7 @@ var EP = (function(){
   }
   function parseHistorical(f,now,pref){
     now=now||Date.now();
-    if((f[5]===18||f[6]===0x80||f[6]===0x82)&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18=rrAt(f,20,n18);if(!plausible(ts18,hr18,rr18,now))return null;
+    if((f[5]===18||f[6]===0x80||f[6]===0x82)&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18=rrAt(f,20,n18).filter(function(v){return v>=300&&v<=2000&&hr18>0&&Math.abs(60000/v-hr18)/hr18<0.35});if(!plausible(ts18,hr18,rr18,now))return null;
       var dv=new DataView(f.buffer,f.byteOffset,f.byteLength),g=[dv.getFloat32(41,true),dv.getFloat32(45,true),dv.getFloat32(49,true)],m=Math.hypot(g[0],g[1],g[2]);
       var st=f.length>=71?(f[69]|(f[70]<<8))/100:null;
       return {ts:ts18,hr:hr18,rr:rr18,layout:9,motion:isFinite(m)&&m>0.2&&m<4?{g:g,g2:null,skin:hr18>0?1:0}:null,skinT:st>20&&st<42?st:null}}var order=pref!=null?[pref].concat([0,1,2].filter(function(i){return i!==pref})):[0,1,2];
