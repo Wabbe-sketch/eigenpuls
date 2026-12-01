@@ -34,7 +34,9 @@ header.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:1
 .iconbtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:grid;place-items:center;cursor:pointer;color:var(--mute);text-decoration:none}
 .iconbtn svg{width:19px;height:19px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
-.dot.on{background:var(--green)} .dot.wait{background:var(--yellow);animation:blink 1s infinite}
+.dot.on{background:var(--green)} .dot.wait{background:var(--red);animation:blink 1s infinite}
+.pill.conn{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}.pill.conn .dot{width:14px;height:14px;background:var(--red)}.pill.conn .dot.on{background:var(--green);box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @keyframes blink{50%{opacity:.25}}
 main{max-width:760px;margin:0 auto;padding:4px 16px 24px}
 .screen{display:none}.screen.on{display:block;animation:fade .3s ease-out}
@@ -352,7 +354,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="#ff7a3d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>Eigenpuls<span id="brandWho" class="mute" style="font-weight:500;margin-left:6px"></span></div>
-  <button class="pill" id="connBtn" aria-live="polite"><span class="dot" id="connDot"></span><span id="connTxt">Verbinden</span><span id="battTxt" class="mute num"></span></button>
+  <button class="pill conn" id="connBtn" aria-label="Strap nicht verbunden – tippen zum Verbinden"><span class="dot" id="connDot"></span><span id="connTxt" class="sr"></span><span id="battTxt" class="sr"></span></button>
   <a class="iconbtn" href="#einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
 </header>
 
@@ -1803,7 +1805,7 @@ $("syncBtn").onclick=startSync;
 
 /* ---------- Bluetooth ---------- */
 const BLE={device:null,decoder:null,decName:"",manual:false,tries:0,state:"off",battery:null};
-function setConn(state,txt){BLE.state=state;try{paintBattery()}catch(e){}$("connDot").className="dot"+(state==="on"?" on":state==="wait"?" wait":"");$("connTxt").textContent=txt;
+function setConn(state,txt){BLE.state=state;try{paintBattery()}catch(e){}$("connDot").className="dot"+(state==="on"?" on":state==="wait"?" wait":"");$("connTxt").textContent=txt;$("connBtn").setAttribute("aria-label",state==="on"?"Strap verbunden"+(BLE.device&&BLE.device.name?" ("+BLE.device.name+")":"")+" – tippen für Details":state==="wait"?"Strap wird verbunden …":"Strap nicht verbunden – tippen zum Verbinden");$("connBtn").title=$("connBtn").getAttribute("aria-label");
   $("battTxt").textContent=state==="on"&&BLE.battery!=null?BLE.battery+" %":"";updateCheckHint()}
 const STD_HR="0000180d-0000-1000-8000-00805f9b34fb";
 class StandardHrDecoder{constructor(){this.name="Standard-HF"}
@@ -1850,7 +1852,8 @@ async function connect(){
     toast("Verbindung fehlgeschlagen: "+e.message)}}
 async function attach(){setConn("wait","Verbinde …");const server=await BLE.device.gatt.connect();
   let svcs=[];try{svcs=(await server.getPrimaryServices()).map(s=>s.uuid)}catch(e){}
-  const hasStd=svcs.includes(STD_HR),hasW=svcs.includes(EP.W.SVC)||svcs.includes(EP.W.SVC_ALT);log("·","Dienste: "+svcs.join(", "));
+  const hasStd=svcs.includes(STD_HR);let hasW=svcs.includes(EP.W.SVC)||svcs.includes(EP.W.SVC_ALT);
+  if(!hasW&&S.dec!=="standard")for(const u of [EP.W.SVC,EP.W.SVC_ALT]){try{await server.getPrimaryService(u);hasW=true;log("·","WHOOP-Dienst direkt gefunden");break}catch(e){}}log("·","Dienste: "+svcs.join(", "));
   const use=S.dec==="standard"?"standard":S.dec==="whoop"?"whoop":(hasW?"whoop":"standard");
   BLE.decoder=use==="whoop"?new WhoopDecoder():new StandardHrDecoder();BLE.decName=BLE.decoder.name;
   await BLE.decoder.start(server,emit);
@@ -2272,21 +2275,32 @@ async function paintBattery(){let b=null;try{b=await DB.get("meta","battery")}ca
   $("homeBatt").classList.toggle("low",v!=null&&v<=20);
   const live=BLE.state==="on"&&BLE.battery!=null;$("homeBattAge").textContent=live||!b?"":"· "+(Date.now()-b.ts<20*3600e3?"Stand "+fmtTime(b.ts):fmtDate(b.ts));}
 $("homeBatt").onclick=()=>sheet("Akku des Straps",'<p>'+(BLE.state==="on"&&BLE.battery!=null?"Aktuell "+BLE.battery+" %.":"Zeigt den Stand der letzten Verbindung. Mit ↻ verbindest du den Strap und aktualisierst ihn.")+'</p><p class="sub">Grob auch am Strap selbst: zweimal tippen – grün über 50 %, gelb 20–49 %, rot darunter.</p>');
+/* Stellt sicher, dass der Strap wirklich verbunden ist und mit dem WHOOP-Protokoll läuft (nicht nur Standard-Puls). */
+async function ensureWhoop(){if(!("bluetooth" in navigator))return"nobt";
+  if(BLE.device&&BLE.state==="on"&&!BLE.device.gatt.connected){log("·","Anzeige sagte verbunden, Verbindung war aber weg – verbinde neu");setConn("off","Verbinden")}
+  if(BLE.state!=="on"){try{if(BLE.device){BLE.manual=false;await attach()}else await connect()}catch(e){log("!","Verbinden: "+e.message)}}
+  if(BLE.state!=="on")return"off";
+  if(!(BLE.decoder instanceof WhoopDecoder)&&S.dec!=="standard"){try{log("·","Wechsle von Standard-Puls zum WHOOP-Protokoll");try{await BLE.decoder.stop()}catch(e){}
+      const d=new WhoopDecoder();await d.start(BLE.device.gatt,emit);BLE.decoder=d;BLE.decName=d.name}catch(e){log("!","WHOOP-Protokoll nicht verfügbar: "+e.message);
+      try{const sd=new StandardHrDecoder();await sd.start(BLE.device.gatt,emit);BLE.decoder=sd;BLE.decName=sd.name}catch(_){}return"std"}}
+  return BLE.decoder instanceof WhoopDecoder?"ok":"std"}
 async function syncStrap(){if(SYNCING)return;const b=$("strapSyncBtn");SYNCING=true;b.disabled=true;b.classList.add("spin");
   try{if(L.demo){toast("Demo-Modus: kein Strap");return}
-    if(!("bluetooth" in navigator)){toast("Bluetooth gibt es hier nicht – öffne die App in Bluefy");return}
-    if(BLE.state!=="on"){try{if(BLE.device){BLE.manual=false;await attach()}else await connect()}catch(e){log("!","Strap verbinden: "+e.message)}}
-    if(BLE.state==="on"&&BLE.decoder instanceof WhoopDecoder){try{await BLE.decoder.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}
+    const r=await ensureWhoop();
+    if(r==="nobt"){toast("Bluetooth gibt es hier nicht – öffne die App in Bluefy");return}
+    if(r==="std"){toast("Strap verbunden, liefert aber nur Live-Puls. Einstellungen → Decoder auf „Auto“ oder „WHOOP“, dann trennen und neu verbinden.");return}
+    if(r==="ok"){try{await BLE.decoder.send(EP.CMD.GET_BATTERY_LEVEL,[0])}catch(e){}
       if(!SY.on)await startSync();await waitSync(300e3);await reload();route();toast(SY.lastRecs?SY.lastRecs.toLocaleString("de-DE")+" Datensätze vom Strap geladen":"Keine neuen Daten auf dem Strap")}
-    else toast("Strap nicht verbunden")}
+    else toast("Strap nicht erreichbar – liegt er in der Nähe und ist die WHOOP-App geschlossen?")}
   finally{SYNCING=false;b.disabled=false;b.classList.remove("spin");paintBattery()}}
 $("strapSyncBtn").onclick=syncStrap;
 async function syncAll(){if(SYNCING)return;SYNCING=true;const btn=$("syncAllBtn"),st=$("syncAllMsg"),lines=[],found=[];btn.disabled=true;
   try{
     if(Gist.on()&&!L.demo){st.textContent="Gleiche Sicherung ab …";try{if(await Gist.pull()){await reload()}}catch(e){lines.push("Sicherung: "+e.message)}}
     if(L.demo)lines.push("Demo-Modus: Der Strap wird übersprungen.");
-    else{if(BLE.state!=="on"&&"bluetooth" in navigator){st.textContent="Verbinde Strap …";try{if(BLE.device){BLE.manual=false;await attach()}else await connect()}catch(e){log("!","Aktualisieren/Verbinden: "+e.message)}}
-      if(BLE.state==="on"&&BLE.decoder instanceof WhoopDecoder){st.textContent="Lade Whoop-Daten vom Strap …";if(!SY.on)await startSync();await waitSync(300e3);
+    else{st.textContent="Prüfe Strap-Verbindung …";const r=await ensureWhoop();
+      if(r==="std")lines.push("Whoop: Strap verbunden, liefert aber nur Live-Puls – Decoder in den Einstellungen auf „Auto“ oder „WHOOP“ stellen und neu verbinden.");
+      else if(r==="ok"){st.textContent="Lade Whoop-Daten vom Strap …";if(!SY.on)await startSync();await waitSync(300e3);
         lines.push(SY.lastRecs?"Whoop: "+SY.lastRecs.toLocaleString("de-DE")+" Datensätze vom Strap geladen.":"Whoop: keine neuen Daten auf dem Strap.")}
       else lines.push("bluetooth" in navigator?"Whoop: nicht verbunden – es werden die zuletzt geladenen Daten verwendet.":"Whoop: Bluetooth gibt es in dieser Ansicht nicht – öffne die App in Bluefy.")}
     if(!S.icuKey)lines.push("Garmin: noch nicht eingerichtet (Einstellungen → Garmin automatisch).");
