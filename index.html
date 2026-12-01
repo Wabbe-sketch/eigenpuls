@@ -1850,7 +1850,7 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
         const frames=rd.push(b);if(!SY.on||frames.some(f=>f.type!==47))log("◀",lab,b);
         frames.forEach(f=>{const tn=EP.PT[f.type]||("T"+f.type);if(!f.crcOk)log("!","CRC-Fehler "+tn);
           if(f.type===40){const r=EP.parseRealtime(f.frame);if(r){emit.hr(r.hr);emit.rr(r.rr)}}
-          else if(f.type===47){if([20,21,25,26].includes(f.seq)){if(SY.on)armSyncTimeout();return}const r=EP.parseHistorical(f.frame,Date.now(),SY.layout);if(r){SY.layout=r.layout;onHistRecord(r)}else if(++SY.bad<=5)log("!","Historie nicht lesbar",f.frame);if(SY.on)armSyncTimeout()}
+          else if(f.type===47){const vs=this.vstat||(this.vstat={});const vk="v"+f.seq;if(!vs[vk]){vs[vk]={n:0,ok:0};log("·","Erster Verlaufssatz "+vk+" ("+f.frame.length+" B)",f.raw||f.frame)}vs[vk].n++;if([20,21,25,26].includes(f.seq)){if(SY.on)armSyncTimeout();return}const r=EP.parseHistorical(f.frame,Date.now(),SY.layout);if(r){vs[vk].ok++;SY.layout=r.layout;onHistRecord(r)}else if(++SY.bad<=5)log("!","Historie nicht lesbar",f.frame);if(SY.on)armSyncTimeout()}
           else if(f.type===49)this.onMeta(f);
           else if(f.type===48)log("·","Event "+(EP.EVT[f.body[2]]||f.body[2]));
           else if(f.type===36){log("·","Antwort auf Kommando "+f.body[2],f.frame);if(f.body[2]===EP.CMD.GET_BATTERY_LEVEL&&f.body.length>=7){const v=this.gen===5?f.body[5]:(f.body[5]|(f.body[6]<<8))/10;if(v>=0&&v<=100&&BLE.battSrc!=="std")setBattery(Math.round(v),"whoop")}}})};
@@ -1859,7 +1859,7 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
     setTimeout(()=>pushStrapAlarm(),1500)}
   onMeta(f){const m=EP.parseMeta(f.frame);log("·","Metadaten "+(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][m.kind]||m.kind)+(m.trim!=null?" trim="+m.trim:""),f.frame);
     if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst()});SY.buf.clear()}syncUi("Lade gespeicherte Daten …",0);armSyncTimeout()}
-    else if(m.kind===2&&m.trim!=null){this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
+    else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
     else if(m.kind===3){this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
   async sendRaw(p,label){log("▶",label,p);return this.cmd.writeValueWithResponse?this.cmd.writeValueWithResponse(p):this.cmd.writeValue(p)}
   async send(cmd,payload){return this.sendRaw(EP.buildCmd(this.seq++,cmd,payload),"CMD "+cmd)}
