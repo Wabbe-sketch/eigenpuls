@@ -964,7 +964,17 @@ var EP = (function(){
   function detectSleep(mins,winStart,winEnd,dayRef){
     var m=mins.filter(function(x){return x.t>=winStart&&x.t<winEnd&&x.hr>0});if(m.length<90)return null;
     var sm=m.map(function(x,i){return median(m.slice(Math.max(0,i-7),i+8).map(function(y){return y.hr}))});
-    var low=pct(sm,0.1),high=Math.max(pct(sm,0.9),dayRef||0,low*1.3),thr=low+0.5*(high-low);
+    /* Schwelle stabil halten: Nacht-Niveau nur aus den Minuten bis 9 Uhr, Wach-Schwelle aus deiner eigenen Puls-Verteilung bis 9 Uhr –
+       NICHT aus den Morgenstunden danach, sonst verschiebt sich das Ergebnis mit jedem Aktualisieren */
+    var core=[];for(var q=0;q<m.length;q++)if(m[q].t<winStart+15*36e5)core.push(sm[q]);if(core.length<90)core=sm;
+    var low=pct(core,0.1);
+    /* klar aktive Minuten (Schritte, sehr hoher Puls) gehören nicht in die Schlaf/Wach-Trennung – sonst verschiebt der Morgenspaziergang die Schwelle */
+    var cq=[];for(var q2=0;q2<m.length;q2++)if(m[q2].t<winStart+15*36e5&&!((m[q2].steps||0)>=10)&&sm[q2]<low*1.7)cq.push(sm[q2]);if(cq.length>=90)core=cq;
+    /* Schwelle = Tal zwischen „Schlaf-Puls“ und „Wach-Puls“ (Otsu-Verfahren über die Nacht bis 9 Uhr), begrenzt auf 1,10–1,14 × Nacht-Niveau (Puls im Schlaf typisch 10–15 % unter ruhigem Wachsein) */
+    var lo0=Math.floor(Math.min.apply(null,core)),hi0=Math.ceil(Math.max.apply(null,core)),best=-1,ot=low*1.15;
+    for(var c=lo0+1;c<hi0;c++){var a=0,sa=0,bN=0,sb=0;for(var z=0;z<core.length;z++){if(core[z]<c){a++;sa+=core[z]}else{bN++;sb+=core[z]}}
+      if(a&&bN){var v=a*bN*Math.pow(sa/a-sb/bN,2);if(v>best){best=v;ot=c}}}
+    var thr=Math.min(low*1.14,Math.max(low*1.1,ot));
     var bouts=[],cur=null;
     for(var i=0;i<m.length;i++){var walk=(m[i].steps||0)>8;if(sm[i]<thr&&!walk){
       if(cur&&m[i].t-cur.lastT<=20*60e3){cur.end=m[i].t+60e3;cur.lastT=m[i].t;cur.asleep++}
@@ -1423,10 +1433,10 @@ async function computeDay(d0,deep){
   let prevT=0;prevMins.forEach(m=>prevT+=EP.trimpStep(m.hr,60,rest,mx,S.sex));
   /* Schlaf der Nacht, die an diesem Tag endet (Fenster 18:00 Vortag – 14:00) */
   let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==4))){
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==5))){
     const ws=d0-6*H,we=d0+14*H,dayRef=prevMins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:4,manual:false},mins,EP.strain(prevT),now>we||now>det.end+2*H);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:5,manual:false},mins,EP.strain(prevT),now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null;
   }
   /* Tageswerte erst nach der Schlaf-Erkennung – sie kann den Ruhepuls (und damit Strain und Kalorien) aktualisieren */
@@ -1960,17 +1970,20 @@ const SY={on:false,first:0,last:0,recs:0,bad:0,layout:null,buf:new Map(),timer:n
 const newEst=()=>new EP.StepEstimator({cadence:+S.cad||105,thr:+S.thr||0.06});
 function syncUi(txt,pct){$("syncBox").classList.toggle("on",SY.on||!!txt);$("syncTxt").textContent=txt||"";$("syncPct").textContent=pct!=null?pct+" %":"";$("syncBar").style.width=(pct||0)+"%"}
 function onHistRecord(r){const t=Math.floor(r.ts*1000/60e3)*60e3;let b=SY.buf.get(t);if(!b){b={sum:0,n:0,rr:[],mot:false,steps:0};SY.buf.set(t,b)}b.sum+=r.hr;b.n++;if(r.rr.length){if(b.rr.length&&(r.ts-(b.lt||0)>1||r.rrDrop))b.rr.push(0);b.rr.push(...r.rr);b.lt=r.ts}else if(b.rr.length&&r.hr>0&&r.ts-(b.lt||0)>2){b.rr.push(0);b.lt=r.ts}
-  if(r.motion){b.mot=true;SY.motion++}if(SY.est)SY.est.push(r.ts,r.motion);
+  if(r.motion){b.mot=true;SY.motion++;
+    /* Bewegungsmaß je Minute (Summe der Lageänderung, in milli-g) – Grundlage für künftige Schlaf/Wach-Erkennung wie bei Aktigraphie */
+    const g=r.motion.g,pg=SY.pg;if(g&&pg&&r.ts-pg.ts>0&&r.ts-pg.ts<=2)b.mv=(b.mv||0)+Math.hypot(g[0]-pg.g[0],g[1]-pg.g[1],g[2]-pg.g[2]);if(g)SY.pg={g,ts:r.ts}}
+  if(SY.est)SY.est.push(r.ts,r.motion);
   SY.recs++;if(!SY.first)SY.first=r.ts*1000;SY.last=Math.max(SY.last,r.ts*1000);
   if(SY.recs%200===0){const p=Math.min(99,Math.round((SY.last-SY.first)/Math.max(1,Date.now()-SY.first)*100));syncUi("Geladen bis "+fmtDate(SY.last,{weekday:"short"})+" "+fmtTime(SY.last)+" · "+SY.recs.toLocaleString("de-DE")+" Datensätze",p)}}
 async function flushHist(){if(!SY.buf.size)return;if(SY.est)SY.est.take().forEach(s=>{const b=SY.buf.get(Math.floor(s.t*1000/60e3)*60e3);if(b)b.steps+=s.steps});
-  const mins=[],rrs=[];SY.buf.forEach((b,t)=>{const row={t,hr:Math.round(b.sum/b.n),n:b.n,src:"strap"};if(b.mot)row.steps=Math.round(b.steps);mins.push(row);if(b.rr.length)rrs.push({t,rr:b.rr})});
+  const mins=[],rrs=[];SY.buf.forEach((b,t)=>{const row={t,hr:Math.round(b.sum/b.n),n:b.n,src:"strap"};if(b.mot){row.steps=Math.round(b.steps);row.mv=Math.round((b.mv||0)*1000)}mins.push(row);if(b.rr.length)rrs.push({t,rr:b.rr})});
   /* Minuten, die schon mit Garmin abgeglichen sind, nicht überschreiben – Strap-Werte für einen späteren Neu-Abgleich merken */
   if(mins.length){let lo=Infinity,hi=-Infinity;mins.forEach(m=>{if(m.t<lo)lo=m.t;if(m.t>hi)hi=m.t});const ex=await DB.range("minutes",lo,hi+1),prot=new Set(ex.filter(r=>r.src==="merged"||r.src==="garmin").map(r=>r.t));
     if(prot.size){if(!SY.late)SY.late=new Map();for(let i=mins.length-1;i>=0;i--)if(prot.has(mins[i].t)){SY.late.set(mins[i].t,mins[i]);mins.splice(i,1)}}
     /* Minute, die über zwei Ladeblöcke verteilt kam: mit dem schon gespeicherten Teil zusammenführen statt überschreiben */
     const exM=new Map(ex.filter(r=>r.src==="strap").map(r=>[r.t,r])),exR=new Map((await DB.range("rr",lo,hi+1)).map(r=>[r.t,r.rr])),rrM=new Map(rrs.map(r=>[r.t,r]));
-    mins.forEach(m=>{const o=exM.get(m.t);if(!o||!o.n||o.n+m.n>62)return;m.hr=Math.round((o.hr*o.n+m.hr*m.n)/(o.n+m.n));m.n+=o.n;if(o.steps)m.steps=(m.steps||0)+o.steps;
+    mins.forEach(m=>{const o=exM.get(m.t);if(!o||!o.n||o.n+m.n>62)return;m.hr=Math.round((o.hr*o.n+m.hr*m.n)/(o.n+m.n));m.n+=o.n;if(o.steps)m.steps=(m.steps||0)+o.steps;if(o.mv)m.mv=(m.mv||0)+o.mv;
       const orr=exR.get(m.t);if(orr&&orr.length){const r=rrM.get(m.t);if(r)r.rr=orr.concat([0],r.rr);else rrs.push({t:m.t,rr:orr})}})}SY.buf.clear();
   await DB.putMany("minutes",mins);if(rrs.length)await DB.putMany("rr",rrs)}
 function armSyncTimeout(){clearTimeout(SY.timer);SY.timer=setTimeout(async()=>{if(!SY.on)return;await flushHist();SY.on=false;
