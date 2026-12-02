@@ -276,6 +276,8 @@ textarea{width:100%;min-height:110px;background:var(--panel2);border:1px solid v
 .steps li{margin:6px 0}
 .toast{position:fixed;left:50%;bottom:calc(96px + var(--sab));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:14px;z-index:25;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw}
 .toast.on{opacity:1}
+.anr{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 0;border-bottom:1px solid #1f1f1f}.anr span{color:#bdbdbd}.anr b{font-family:var(--cond);font-size:20px;font-weight:600;text-align:right}.anr em{grid-column:1/-1;font-style:normal;color:#8a8a8a;font-size:13px}.tips{margin:12px 0 0;padding-left:18px;color:#d6d6d6;font-size:14px;line-height:1.45}.tips li{margin:4px 0}.hyp{height:120px}
+.spg{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.spb{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px;border-radius:12px;border:1px solid #262626;background:#141414;color:#eee;font:inherit;font-size:14px;text-align:left;cursor:pointer}.spb:active{background:#222}.spb i,.sdot{width:9px;height:9px;border-radius:50%;flex:none;display:inline-block}.sdot{margin-right:7px;vertical-align:1px}.spq{width:100%;min-height:44px;border-radius:12px;border:1px solid #2a2a2a;background:#111;color:#fff;font:inherit;padding:0 12px;margin:0 0 6px}.list li.dayh{display:block;color:#8a8a8a;font-size:13px;padding:12px 0 4px;border:0;min-height:0}
 .stg{margin:16px 0 0}.stg:first-of-type{margin-top:6px}
 .stg .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .stg .top b{font-family:var(--cond);font-size:22px;font-weight:600;white-space:nowrap}
@@ -404,7 +406,8 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
   <h1>Schlaf</h1><p class="mute small" id="slDate" style="margin:0"></p>
   <div class="card" style="text-align:center"><button class="info" data-info="sleep" aria-label="Schlaf-Score erklärt">i</button><div class="ring xl" id="rSleep"></div><p class="lbl">Schlafleistung</p></div>
   <div class="card"><button class="info" data-info="stages" aria-label="Schlafphasen erklärt">i</button><h2>Schlafphasen</h2>
-    <div class="legend"><span><i style="background:linear-gradient(90deg,#179b6e,#0099ff)"></i>tatsächlich</span><span><i style="background:#262626"></i>ideal</span></div>
+    <div class="fig hyp" id="fHyp" role="img" aria-label="Schlafphasen im Verlauf der Nacht"></div><p class="sub" id="slWakes" style="margin:6px 0 10px"></p>
+    <div class="legend"><span><i style="background:#ffffff"></i>Wach</span><span><i style="background:#8fd3ff"></i>Leicht</span><span><i style="background:#ff9a3d"></i>Tief</span><span><i style="background:#ff4d5e"></i>REM</span><span><i style="background:#262626"></i>ideal</span></div>
     <div id="slStages"></div><p class="sub" style="margin-top:14px">Schätzung aus Herzfrequenz und HRV – ohne Bewegungssensor deutlich ungenauer als ein Schlaflabor.</p></div>
   <div class="card"><p class="lbl">Herzfrequenz in der Nacht</p><div class="fig" id="fNight"><svg></svg></div></div>
   <div class="card"><button class="info" data-info="hrv" aria-label="HRV erklärt">i</button><h2>HRV</h2>
@@ -413,6 +416,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <div class="seg" id="slHrvRange" role="group" aria-label="Zeitraum" style="margin:14px 0 4px"><button data-r="0" aria-pressed="true">Heute</button><button data-r="7">7 Tage</button><button data-r="30">30 Tage</button><button data-r="90">90 Tage</button></div>
     <div class="fig" id="fSlHrv"><svg></svg></div><p class="sub" id="slHrvLeg" style="margin:6px 0 0"></p></div>
   <div class="card" id="slStats"></div>
+  <div class="card" id="slAna"></div>
   <div class="card"><h2>Zeiten korrigieren</h2><p class="sub" style="margin:0">Automatisch aus deiner Herzfrequenz erkannt. Stimmt etwas nicht, trag Bett- und Aufstehzeit ein – oder erfasse eine Nacht ohne Strap-Daten.</p>
     <div class="times"><label>Eingeschlafen<input type="datetime-local" id="slStart"></label><label>Aufgewacht<input type="datetime-local" id="slEnd"></label></div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="slSave">Speichern</button><button class="btn ghost" id="slAuto">Automatisch</button></div></div>
@@ -529,8 +533,12 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
 <section class="screen" id="s-training">
   <h1>Aktivität</h1>
   <div id="sesIdle">
-    <p class="mute" style="margin:0 0 12px">Zonen aus deiner Max-HF (<span id="sesMax">–</span> bpm). Strain zählt den ganzen Tag – eine Aktivität markiert nur den Abschnitt.</p>
+    <p class="mute" style="margin:0 0 12px">Wähle eine Sportart – Eigenpuls zeichnet Strain, Herzfrequenz, Zonen (Herzfrequenzreserve, Max-HF <span id="sesMax">–</span> bpm) und Kalorien auf, bei Lauf- und Radsport auch Distanz per GPS.</p>
     <button class="btn wide blue" id="sesStart">Aktivität starten</button>
+    <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px"><h2 style="margin:0">Deine Aktivitäten</h2><button class="chip" id="sesAdd">+ Nachtragen</button></div>
+      <div class="seg" id="sesTabs" role="group" aria-label="Zeitraum" style="margin:0 0 6px"><button data-t="today" aria-pressed="true">Heute</button><button data-t="all">Alle</button></div>
+      <ul class="list" id="sesList"></ul></div>
+    <div class="card"><h2>Sportarten</h2><p class="sub" style="margin:0 0 10px">Tippe eine Sportart an, um sie zu starten oder nachzutragen.</p><div id="sportCat"></div></div>
     <div class="card hide" id="gManual" aria-hidden="true"><button class="info" data-info="garmin" aria-label="Garmin-Abgleich erklärt">i</button><h2>Garmin-Abgleich</h2>
       <p class="sub" style="margin:0 0 12px">Importiere deine Garmin-Einheit. Eigenpuls vergleicht sie mit dem, was der Whoop in der gleichen Zeit gemessen hat, und übernimmt eine korrigierte Einheit.</p>
       <label class="btn wide ghost" for="gFile" style="cursor:pointer">Garmin-Einheit importieren</label><input type="file" id="gFile" accept=".fit,.tcx,.gpx,.zip,application/zip,application/octet-stream" class="hide">
@@ -543,21 +551,29 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
       <div id="thKpi"></div>
       <p class="lbl" style="margin-top:14px">Trainingsstunden pro Woche</p><div class="fig" id="fTH"><svg></svg></div><div class="legend2" id="thLegend"></div>
       <p class="lbl" style="margin-top:16px">Nach Sportart</p><table class="cmpt" id="thTable"></table></div>
-    <div class="card"><h2>Letzte Aktivitäten</h2><ul class="list" id="sesList"></ul></div>
   </div>
   <div id="sesRun" class="hide">
     <div class="card" style="text-align:center">
+      <p class="lbl" id="sSport" style="margin:0 0 6px;font-size:15px;color:#fff">Aktivität</p>
       <div class="ring xl" id="rSes"></div>
       <div class="row" style="justify-content:center;gap:28px;margin-top:6px"><div><p class="lbl">Dauer</p><div class="mid num" id="sDur">0:00</div></div><div><p class="lbl">Herzfrequenz</p><div class="mid num" style="color:var(--coral)"><span class="heart" id="sHr">–</span></div></div></div>
-      <div class="sub" id="sZoneTxt">–</div>
+      <div class="sub" id="sZoneTxt">–</div><div class="sub" id="sDayStrain" style="margin-top:4px"></div>
     </div>
+    <div class="grid3 hide" id="sGps">
+      <div class="card"><p class="lbl">Distanz</p><div class="mid"><span class="num" id="sDist">0,00</span><span class="unit">km</span></div></div>
+      <div class="card"><p class="lbl" id="sPaceL">Tempo</p><div class="mid"><span class="num" id="sPace">–</span><span class="unit" id="sPaceU">/km</span></div></div>
+      <div class="card"><p class="lbl">GPS</p><div class="mid num" id="sGpsQ" style="font-size:18px">suche …</div></div>
+    </div>
+    <div class="card hide" id="sSets" style="text-align:center"><p class="lbl">Sätze</p><div class="row" style="justify-content:center;align-items:center;gap:18px"><button class="chip" id="sSetMinus" aria-label="Satz zurücknehmen">−</button><span class="num" id="sSetN" style="font-size:40px">0</span><button class="btn blue" id="sSetPlus">Satz +1</button></div><p class="sub" id="sSetTxt" style="margin:6px 0 0"></p></div>
+    <p class="sub hide" id="sHint" style="margin:0 4px 10px"></p>
     <div class="grid3">
-      <div class="card"><p class="lbl">TRIMP</p><div class="mid num" id="sTrimp">0</div></div>
+      <div class="card"><p class="lbl">Kalorien</p><div class="mid"><span class="num" id="sKcal">0</span><span class="unit">kcal</span></div></div>
       <div class="card"><p class="lbl">Ø HF</p><div class="mid"><span class="num" id="sAvg">–</span><span class="unit">bpm</span></div></div>
       <div class="card"><p class="lbl">Max</p><div class="mid"><span class="num" id="sMaxHr">–</span><span class="unit">bpm</span></div></div>
     </div>
-    <div class="card"><p class="lbl">Zeit in Zonen</p><div id="sZones"></div></div>
+    <div class="card"><p class="lbl">Zeit in Zonen <span class="mute">· % der Herzfrequenzreserve</span></p><div id="sZones"></div></div>
     <button class="btn wide" id="sesStop">Aktivität beenden</button>
+    <button class="btn wide ghost" id="sesDiscard" style="margin-top:8px">Verwerfen</button>
   </div>
 </section>
 
@@ -822,10 +838,10 @@ var EP = (function(){
   }
   function parseHistorical(f,now,pref){
     now=now||Date.now();
-    if((f[5]===18||f[6]===0x80||f[6]===0x82)&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18=rrAt(f,20,n18).filter(function(v){return v>=300&&v<=2000&&hr18>0&&Math.abs(60000/v-hr18)/hr18<0.35});if(!plausible(ts18,hr18,rr18,now))return null;
+    if((f[5]===18||f[6]===0x80||f[6]===0x82)&&f.length>=60){var ts18=u32(f,11),hr18=f[18],n18=f[19];if(n18>4)n18=0;var rr18a=rrAt(f,20,n18),rr18=rr18a.filter(function(v){return v>=300&&v<=2000&&hr18>0&&Math.abs(60000/v-hr18)/hr18<0.35});if(!plausible(ts18,hr18,rr18,now))return null;
       var dv=new DataView(f.buffer,f.byteOffset,f.byteLength),g=[dv.getFloat32(41,true),dv.getFloat32(45,true),dv.getFloat32(49,true)],m=Math.hypot(g[0],g[1],g[2]);
       var st=f.length>=71?(f[69]|(f[70]<<8))/100:null;
-      return {ts:ts18,hr:hr18,rr:rr18,layout:9,motion:isFinite(m)&&m>0.2&&m<4?{g:g,g2:null,skin:hr18>0?1:0}:null,skinT:st>20&&st<42?st:null}}var order=pref!=null?[pref].concat([0,1,2].filter(function(i){return i!==pref})):[0,1,2];
+      return {ts:ts18,hr:hr18,rr:rr18,rrDrop:rr18.length<rr18a.length,layout:9,motion:isFinite(m)&&m>0.2&&m<4?{g:g,g2:null,skin:hr18>0?1:0}:null,skinT:st>20&&st<42?st:null}}var order=pref!=null?[pref].concat([0,1,2].filter(function(i){return i!==pref})):[0,1,2];
     for(var k=0;k<order.length;k++){var L=HLAY[order[k]];if(!L||f.length<L.hr+6)continue;var n=f[L.hr+1];if(n>4)continue;
       var ts=u32(f,L.ts),hr=f[L.hr],rr=rrAt(f,L.hr+2,n);if(plausible(ts,hr,rr,now))return {ts:ts,hr:hr,rr:rr,layout:order[k],motion:order[k]===0?motionOf(f):null}}
     return null;
@@ -870,8 +886,10 @@ var EP = (function(){
   function todMin(t){var d=new Date(t),m=d.getHours()*60+d.getMinutes();return m<12*60?m+1440:m}/* Minuten ab Mitternacht, nach 12 Uhr „Abend“-Skala */
   function sleepPlan(o){var n=(o.nights||[]).slice().sort(function(a,b){return b.end-a.end});var last7=n.slice(0,7);
     var base=(o.baseH||7.5)*60,strainAdd=o.strain>10?Math.round((o.strain-10)*5):0;
-    var debts=n.slice(0,3).map(function(s){return Math.max(0,(s.need||base)-s.asleepMin)}),debt=debts.length?Math.round(0.5*mean(debts)):0;
-    var debtAdd=Math.min(60,debt);var need=Math.max(420,Math.round(base+strainAdd+debtAdd));
+    /* Schlafschuld: Defizite der letzten 7 Nächte, ältere schwächer gewichtet (0,75 je Nacht). Nachholen verteilt über ~3 Nächte,
+       max. +60 Min. pro Nacht – Erholung von Schlafmangel braucht mehrere Nächte (Banks 2010; Kitamura 2016; Van Dongen 2003). */
+    var debt=0;n.slice(0,7).forEach(function(s,i){debt+=Math.max(0,(s.need||base)-s.asleepMin)*Math.pow(0.75,i)});debt=Math.round(debt);
+    var debtAdd=Math.min(60,Math.round(debt/3));var need=Math.max(420,Math.round(base+strainAdd+debtAdd));
     var effs=last7.map(function(s){return s.asleepMin/Math.max(1,s.inBedMin)}).filter(function(v){return v>0.5&&v<=1});
     var eff=effs.length>=2?Math.max(0.8,Math.min(0.97,median(effs))):0.9;var lat=15;
     var wake=null,wakeSrc="";if(o.alarmTs&&o.alarmTs-o.now<20*3600e3&&o.alarmTs>o.now){wake=o.alarmTs;wakeSrc="Wecker"}
@@ -941,17 +959,33 @@ var EP = (function(){
   }
   /* Schlaf-Erkennung aus Minuten-HF (ohne Bewegungssensor):
      15-Min-Median glätten, Schwelle zwischen nächtlichem Tief und Wachniveau, längster Block (Lücken < 20 Min. überbrückt) */
+  /* Schlaf-Erkennung: Minuten unter der Schlaf-Schwelle (HF) bilden Abschnitte (Lücken ≤20 Min.). Abschnitte, zwischen denen man
+     höchstens 90 Min. wach war (Kind, Toilette, Schritte), werden wie bei WHOOP zu EINER Nacht mit Unterbrechungen zusammengefasst. */
   function detectSleep(mins,winStart,winEnd,dayRef){
     var m=mins.filter(function(x){return x.t>=winStart&&x.t<winEnd&&x.hr>0});if(m.length<90)return null;
     var sm=m.map(function(x,i){return median(m.slice(Math.max(0,i-7),i+8).map(function(y){return y.hr}))});
     var low=pct(sm,0.1),high=Math.max(pct(sm,0.9),dayRef||0,low*1.3),thr=low+0.5*(high-low);
-    var best=null,cur=null;
-    for(var i=0;i<m.length;i++){if(sm[i]<thr){
+    var bouts=[],cur=null;
+    for(var i=0;i<m.length;i++){var walk=(m[i].steps||0)>8;if(sm[i]<thr&&!walk){
       if(cur&&m[i].t-cur.lastT<=20*60e3){cur.end=m[i].t+60e3;cur.lastT=m[i].t;cur.asleep++}
-      else{if(cur&&(!best||cur.asleep>best.asleep))best=cur;cur={start:m[i].t,end:m[i].t+60e3,lastT:m[i].t,asleep:1}}}}
-    if(cur&&(!best||cur.asleep>best.asleep))best=cur;
+      else{if(cur)bouts.push(cur);cur={start:m[i].t,end:m[i].t+60e3,lastT:m[i].t,asleep:1}}}}
+    if(cur)bouts.push(cur);
+    bouts=bouts.filter(function(b){return b.asleep>=15});if(!bouts.length)return null;
+    var groups=[],g=null;
+    bouts.forEach(function(b){if(g&&b.start-g.end<=90*60e3){g.wakes.push({s:g.end,e:b.start});g.end=b.end;g.asleep+=b.asleep}
+      else{if(g)groups.push(g);g={start:b.start,end:b.end,asleep:b.asleep,wakes:[]}}});
+    groups.push(g);
+    var best=null;groups.forEach(function(x){if(!best||x.asleep>best.asleep)best=x});
     if(!best||best.asleep<90)return null;
-    return {start:best.start,end:best.end,asleepMin:best.asleep,inBedMin:Math.round((best.end-best.start)/60e3),thr:thr};
+    /* Wachphasen ≥ 5 Min. innerhalb der Nacht (auch kurze, z. B. Toilette) */
+    var wk=[],ws=null;
+    for(i=0;i<m.length;i++){if(m[i].t<best.start||m[i].t>=best.end)continue;var aw=sm[i]>=thr||(m[i].steps||0)>8;
+      if(aw){if(ws==null)ws=m[i].t}else if(ws!=null){if(m[i].t-ws>=5*60e3)wk.push({s:ws,e:m[i].t});ws=null}}
+    best.wakes.forEach(function(w){if(!wk.some(function(x){return x.s<w.e&&x.e>w.s}))wk.push(w)});
+    wk.sort(function(a,b){return a.s-b.s});
+    var merged=[];wk.forEach(function(w){var L=merged[merged.length-1];if(L&&w.s<=L.e+60e3)L.e=Math.max(L.e,w.e);else merged.push({s:w.s,e:w.e})});
+    return {start:best.start,end:best.end,asleepMin:best.asleep,inBedMin:Math.round((best.end-best.start)/60e3),thr:thr,
+      wakes:merged.map(function(w){return {s:w.s,e:w.e,min:Math.round((w.e-w.s)/60e3)}})};
   }
   function awakeMinutes(mins,start,end,thr){
     if(thr==null)return 0;var m=mins.filter(function(x){return x.t>=start&&x.t<end});var n=0;
@@ -961,9 +995,25 @@ var EP = (function(){
   function nightMetrics(mins,rrRows,start,end){
     var hrs=mins.filter(function(x){return x.t>=start&&x.t<end}).map(function(x){return x.hr});
     var from=Math.max(start,end-3*3600e3),win=[];
-    for(var w=from;w+5*60e3<=end;w+=5*60e3){var rr=[];rrRows.forEach(function(r){if(r.t>=w&&r.t<w+5*60e3)rr=rr.concat(r.rr)});
-      var c=cleanRR(rr);if(c.beats.length>=120){var v=rmssd(c.beats);if(isFinite(v))win.push(v)}}
+    var lo=[];for(var w=from;w+5*60e3<=end;w+=5*60e3){var rr=[];rrRows.forEach(function(r){if(r.t>=w&&r.t<w+5*60e3){if(rr.length)rr.push(0);rr=rr.concat(r.rr)}});
+      var c=cleanRR(rr);if(c.beats.length>=60){var v=rmssd(c.beats);if(isFinite(v)&&v>3&&v<250){if(c.beats.length>=120)win.push(v);lo.push(v)}}}
+    if(win.length<3&&lo.length>=3)win=lo;
     return {hrv:win.length>=3?median(win):null,hrvWindows:win.length,rhr:hrs.length>=30?pct(hrs,0.1):null};
+  }
+  /* Durchgehende Nacht-HRV: RMSSD je 5-Min-Fenster (ab 60 sauberen Schlägen – ultrakurze RMSSD ist ab ~1 Min. valide,
+     Esco & Flatt 2014; Munoz 2015), Ausreißer per gleitendem Median geglättet, Lücken bis 30 Min. linear überbrückt (als geschätzt markiert) */
+  function hrvSeries(rrRows,start,end,step){
+    step=step||5*60e3;var raw=[];
+    for(var w=start;w+step<=end+1;w+=step){var rr=[];rrRows.forEach(function(r){if(r.t>=w&&r.t<w+step){if(rr.length)rr.push(0);rr=rr.concat(r.rr)}});
+      var c=cleanRR(rr),v=c.beats.length>=60?rmssd(c.beats):NaN;raw.push({x:w+step/2,y:isFinite(v)&&v>3&&v<250?v:null,n:c.beats.length})}
+    var meas=raw.map(function(p){return p.y});
+    var sm=raw.map(function(p,i){if(p.y==null)return null;var a=[];for(var k=Math.max(0,i-1);k<=Math.min(raw.length-1,i+1);k++)if(meas[k]!=null)a.push(meas[k]);return median(a)});
+    var out=raw.map(function(p,i){return {x:p.x,y:sm[i]==null?null:Math.round(sm[i]),est:false,n:p.n}});
+    var maxGap=Math.round(30*60e3/step);
+    for(var i=0;i<out.length;i++){if(out[i].y!=null)continue;var j=i;while(j<out.length&&out[j].y==null)j++;
+      if(i>0&&j<out.length&&j-i<=maxGap){var a=out[i-1].y,b=out[j].y;for(var k=i;k<j;k++){out[k].y=Math.round(a+(b-a)*(k-i+1)/(j-i+1));out[k].est=true}}i=j}
+    var have=raw.filter(function(p){return p.y!=null}).length;
+    return {pts:out,coverage:raw.length?have/raw.length:0}
   }
   /* Schlafphasen-Schätzung nur aus HF + HRV (ohne Bewegungssensor):
      Tief = niedrige, gleichmäßige HF + hohe RMSSD, eher früh in der Nacht;
@@ -973,7 +1023,7 @@ var EP = (function(){
     var rrMap=new Map();rrRows.forEach(function(r){rrMap.set(r.t,r.rr)});
     var hr=m.map(function(x){return x.hr}),n=m.length,win=function(a,i,k){return a.slice(Math.max(0,i-k),i+k+1)};
     var sm=hr.map(function(_,i){return median(win(hr,i,7))}),h5=hr.map(function(_,i){return mean(win(hr,i,2))}),v5=hr.map(function(_,i){return sd(win(hr,i,2))});
-    var rm=m.map(function(_,i){var rr=[];for(var j=Math.max(0,i-2);j<=Math.min(n-1,i+2);j++)rr=rr.concat(rrMap.get(m[j].t)||[]);if(rr.length<60)return null;var c=cleanRR(rr);if(c.beats.length<50)return null;var r=rmssd(c.beats);return isFinite(r)&&r>0?Math.log(r):null});
+    var rm=m.map(function(_,i){var rr=[];for(var j=Math.max(0,i-2);j<=Math.min(n-1,i+2);j++){var q=rrMap.get(m[j].t);if(q&&q.length){if(rr.length)rr.push(0);rr=rr.concat(q)}}if(rr.length<60)return null;var c=cleanRR(rr);if(c.beats.length<50)return null;var r=rmssd(c.beats);return isFinite(r)&&r>0?Math.log(r):null});
     var wake=sm.map(function(v){return thr!=null&&v>=thr});
     var z=function(a){var v=a.filter(function(x,i){return x!=null&&!wake[i]});var mu=mean(v),s=sd(v)||1;return a.map(function(x){return x==null?0:(x-mu)/s})};
     var zH=z(h5),zV=z(v5),zR=z(rm),st=[];
@@ -983,7 +1033,9 @@ var EP = (function(){
     var out=st.slice();for(i=0;i<n;i++){if(st[i]==="wake")continue;var c={light:0,deep:0,rem:0};win(st,i,2).forEach(function(s){if(c[s]!=null)c[s]++});var best=out[i];Object.keys(c).forEach(function(k){if(c[k]>c[best])best=k});out[i]=best}
     var cnt={wake:0,light:0,deep:0,rem:0};out.forEach(function(s){cnt[s]++});
     var sleepN=cnt.light+cnt.deep+cnt.rem||1;
-    return {frac:{light:cnt.light/sleepN,deep:cnt.deep/sleepN,rem:cnt.rem/sleepN},minutes:cnt,epochs:out.length};
+    var seg=[];for(i=0;i<n;i++){var k=out[i]==="wake"?"awake":out[i];var t=Math.round((m[i].t-start)/60e3);var L=seg[seg.length-1];
+      if(L&&L[1]===k&&t-(L[0]+L[2])<=3)L[2]=t+1-L[0];else{if(L&&t>L[0]+L[2])seg.push([L[0]+L[2],"awake",t-L[0]-L[2]]);seg.push([t,k,1])}}
+    return {frac:{light:cnt.light/sleepN,deep:cnt.deep/sleepN,rem:cnt.rem/sleepN},minutes:cnt,epochs:out.length,seg:seg};
   }
   /* Idealanteile am Schlaf (Merck Manual, Mitte der Normbereiche, auf 100 % normiert): Leicht (N1+N2) 47–60 %, Tief (N3) 13–23 %, REM 20–25 %; Wach < 5 % der Nacht */
   var STAGE_IDEAL={light:0.569,deep:0.191,rem:0.239,wakeMax:0.05};
@@ -1066,6 +1118,7 @@ var EP = (function(){
     z=Math.max(-3,Math.min(3,z));return Math.max(1,Math.min(99,Math.round(62+18*z)));
   }
   function recColor(s){return s==null?"#999999":s>=67?"#22c55e":s>=34?"#ffc53d":"#ff5577"}
+  function perfColor(s){return s==null?"#999999":s>=85?"#22c55e":s>=70?"#ffc53d":"#ff5577"}
   function trimpStep(hr,dtSec,rest,max,sex){
     var x=(hr-rest)/(max-rest);if(!(x>0))return 0;if(x>1)x=1;
     var k=sex==="f"?0.86:0.64,b=sex==="f"?1.67:1.92;return dtSec/60*x*k*Math.exp(b*x);
@@ -1074,6 +1127,8 @@ var EP = (function(){
   function strain(trimp){return 21*(1-Math.exp(-(trimp||0)/110))}
   function strainLabel(s){return s>=18?"Maximal":s>=14?"Hoch":s>=10?"Moderat":"Leicht"}
   function strainTarget(rec){return rec==null?[10,14]:rec>=67?[14,18]:rec>=34?[10,14]:[0,10]}
+  /* WHOOP-Zonen: % der Herzfrequenzreserve (Karvonen) – Z1 50–60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100 */
+  function zoneHRR(hr,rest,max){var p=(hr-rest)/Math.max(1,max-rest);if(p<0.5)return 0;if(p<0.6)return 1;if(p<0.7)return 2;if(p<0.8)return 3;if(p<0.9)return 4;return 5}
   function zoneOf(hr,max){var p=hr/max;if(p<0.5)return 0;if(p<0.6)return 1;if(p<0.7)return 2;if(p<0.8)return 3;if(p<0.9)return 4;return 5}
   /* Kalorien: Mifflin-St-Jeor-Grundumsatz + Keytel-Formel für aktive Minuten */
   function bmr(p){return p.sex==="f"?10*p.kg+6.25*p.cm-5*p.age-161:10*p.kg+6.25*p.cm-5*p.age+5}
@@ -1099,7 +1154,7 @@ var EP = (function(){
     if(!out.length)out.push({tone:"ok",text:"Noch zu wenig Daten. Nach einigen Nächten mit dem Strap erscheinen hier deine Muster."});
     return out;
   }
-  return {alarmBody5:alarmBody5,R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
+  return {zoneHRR:zoneHRR,hrvSeries:hrvSeries,perfColor:perfColor,alarmBody5:alarmBody5,R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
     mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
@@ -1348,10 +1403,10 @@ async function computeDay(d0,deep){
   const st=EP.strain(trimp);
   /* Schlaf der Nacht, die an diesem Tag endet (Fenster 18:00 Vortag – 14:00) */
   let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&!sl.final)){
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==2))){
     const ws=d0-6*H,we=d0+14*H,dayRef=prevMins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,manual:false},mins,EP.strain(prevT),now>we);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:2,manual:false},mins,EP.strain(prevT),now>we);
     else if(sl&&!sl.manual)sl=null;
   }
   /* Recovery: Nacht bevorzugt, sonst HRV-Check des Tages */
@@ -1371,7 +1426,7 @@ async function computeDay(d0,deep){
   DAYCACHE.set(key,out);return out;
 }
 function stagesFor(sl,mins,rrRows){const s=EP.stageNight(mins,rrRows,sl.start,sl.end,sl.thr);if(!s)return null;
-  return {awake:Math.max(0,sl.inBedMin-sl.asleepMin),light:Math.round(sl.asleepMin*s.frac.light),deep:Math.round(sl.asleepMin*s.frac.deep),rem:Math.round(sl.asleepMin*s.frac.rem)}}
+  return {awake:Math.max(0,sl.inBedMin-sl.asleepMin),light:Math.round(sl.asleepMin*s.frac.light),deep:Math.round(sl.asleepMin*s.frac.deep),rem:Math.round(sl.asleepMin*s.frac.rem),seg:s.seg}}
 async function finishSleep(key,sl,mins,prevStrain,final){
   const rrRows=await DB.range("rr",sl.start,sl.end);
   const nm=EP.nightMetrics(mins,rrRows,sl.start,sl.end);
@@ -1410,7 +1465,7 @@ $("dPrev").onclick=()=>{DAY-=D;renderHome()};$("dNext").onclick=()=>{if(DAY<midn
 async function renderHome(){paintBattery();renderStressCard();renderPlan();renderCycleCard();const d=await computeDay(DAY);
   $("dLabel").textContent=dayLabel(DAY);$("dNext").disabled=DAY>=midnight(Date.now());
   const sl=d.sleep;
-  ring($("dSleep"),sl?sl.perf/100:0,sl?C.sleep:C.dim,sl?sl.perf:"–",sl?"%":"");
+  ring($("dSleep"),sl?sl.perf/100:0,sl?EP.perfColor(sl.perf):C.dim,sl?sl.perf:"–",sl?"%":"");
   ring($("dRec"),d.rec!=null?d.rec/100:0,EP.recColor(d.rec),d.rec!=null?d.rec:"–",d.rec!=null?"%":"");
   const tg=EP.strainTarget(d.rec);
   ring($("dStrain"),d.strain/21,C.strain,d.mins.length?+d.strain.toFixed(1):"–",{t:"",dec:1},[tg[0]/21,tg[1]/21]);
@@ -1465,24 +1520,63 @@ $("kcalCard").onclick=async()=>{const d=await computeDay(DAY),today=DAY===midnig
 /* ---------- Schlaf ---------- */
 const toLocalInput=ts=>{const d=new Date(ts-new Date(ts).getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
 async function renderSleep(){const d=await computeDay(DAY),sl=d.sleep;$("slDate").textContent="Nacht auf "+fmtDate(DAY,{weekday:"long",day:"numeric",month:"long"});
-  ring($("rSleep"),sl?sl.perf/100:0,sl?C.sleep:C.dim,sl?sl.perf:"–",sl?"%":"");
+  ring($("rSleep"),sl?sl.perf/100:0,sl?EP.perfColor(sl.perf):C.dim,sl?sl.perf:"–",sl?"%":"");
   const sr=await sriFor(DAY);
   $("slStats").innerHTML=sl?stat("Geschlafen",fmtHM(sl.asleepMin)+' <span class="unit">h</span>',"von "+fmtHM(sl.need)+" h Bedarf · Empfehlung für Erwachsene: mind. 7 h",sl.asleepMin<420?"down":"")
     +stat("Schlafregelmäßigkeit (SRI)",sr?Math.round(sr.v):"–",sr?"letzte "+sr.k+" Nächte · 100 = jeden Tag gleiche Zeiten · Median in der UK-Biobank-Studie: 81":"braucht mind. 4 Nächte in Folge",sr?(sr.v>=81?"up":sr.v<70?"down":""):"")+stat("Im Bett",fmtHM(sl.inBedMin)+' <span class="unit">h</span>',fmtTime(sl.start)+" – "+fmtTime(sl.end)+(sl.manual?" · manuell":""))
     +stat("Effizienz",sl.eff+' <span class="unit">%</span>',fmtHM(sl.inBedMin-sl.asleepMin)+" h wach")+stat("Nacht-HRV",sl.hrv!=null?Math.round(sl.hrv)+' <span class="unit">ms</span>':"–",sl.hrv!=null?(sl.hrvWindows?"Median aus "+sl.hrvWindows+" Fenstern à 5 Min.":"Median der letzten 3 Schlafstunden"):"zu wenige saubere R-R-Daten")+stat("Ruhepuls",sl.rhr!=null?Math.round(sl.rhr)+' <span class="unit">bpm</span>':"–")
     :'<p class="mute" style="margin:0">Keine Nacht erkannt. Trag den Strap beim Schlafen und verbinde dich morgens – oder trag die Zeiten unten ein.</p>';
   let stg=sl?sl.stages:null;
-  if(sl&&stg===undefined){const mm=await DB.range("minutes",sl.start,sl.end),rr=await DB.range("rr",sl.start,sl.end);stg=stagesFor(sl,mm,rr);sl.stages=stg;if(!L.demo&&SLEEPS[sl.id])await DB.put("sleeps",sl)}
+  if(sl&&(stg===undefined||(stg&&!stg.seg))){const mm=await DB.range("minutes",sl.start,sl.end),rr=await DB.range("rr",sl.start,sl.end);stg=stagesFor(sl,mm,rr);sl.stages=stg;if(!L.demo&&SLEEPS[sl.id])await DB.put("sleeps",sl)}
   renderStages(sl,stg);
   $("slHrv").textContent=sl&&sl.hrv!=null?Math.round(sl.hrv):"–";
   $("slHrvWhen").textContent=DAY===midnight(Date.now())?"Heute Nacht":"Nacht auf "+fmtDate(DAY,{weekday:"short",day:"numeric",month:"short"});
   $("slHrvSub").innerHTML=sl&&sl.hrv!=null&&sl.baseHrv?delta(sl.hrv,sl.baseHrv," ms"):sl&&sl.hrv!=null?"Baseline ab 3 Nächten":"Keine Nacht-HRV – Strap nachts tragen und morgens verbinden";
-  renderSleepHrv();
+  renderSleepHrv();renderSleepAnalysis();
   $("slStart").value=toLocalInput(sl?sl.start:DAY-1.5*H);$("slEnd").value=toLocalInput(sl?sl.end:DAY+6.5*H);
   const mins=await DB.range("minutes",DAY-6*H,DAY+14*H);
   lineChart($("fNight"),mins.map(m=>({x:m.t,y:m.hr})),{color:C.sleep,unit:" bpm",shade:sl?[sl.start,sl.end]:null,time:true,empty:"Keine Strap-Daten in dieser Nacht"})}
-const STG=[["awake","Wach","#ffffff"],["light","Leichtschlaf","#179b6e"],["deep","Tiefschlaf","#0d6e4d"],["rem","REM-Schlaf","#0099ff"]];
-function renderStages(sl,stg){const box=$("slStages");
+/* Schlafanalyse über mehrere Nächte (mind. 3): Dauer, Phasen, Regelmäßigkeit, Schlafschuld, Bedarf.
+   Normen: ≥ 7 h für Erwachsene (AASM/SRS 2015); Tiefschlaf ~13–23 %, REM ~20–25 % (Ohayon 2004); Schlafschuld wirkt kumulativ
+   und baut sich erst über mehrere Nächte ab (Van Dongen 2003; Banks 2010; Kitamura 2016); unregelmäßige Zeiten → schlechtere Gesundheit (Windred 2024). */
+async function renderSleepAnalysis(){const box=$("slAna"),ns=[];
+  for(let i=0;i<7;i++){const x=await computeDay(DAY-i*D);if(x.sleep&&x.sleep.asleepMin>120)ns.push(x.sleep)}
+  const head='<h2>Schlafanalyse</h2><p class="sub" style="margin:0 0 10px">Letzte '+ns.length+' Nächte bis '+fmtDate(DAY,{weekday:"short",day:"numeric",month:"short"})+'</p>';
+  if(ns.length<3){box.innerHTML=head+'<p class="mute" style="margin:0">Für eine belastbare Analyse braucht Eigenpuls mindestens 3 Nächte mit Strap ('+ns.length+' von 3). Schlaf schwankt von Nacht zu Nacht stark – eine einzelne Nacht sagt wenig.</p>';return}
+  const last=ns[0],avg=EP.mean(ns.map(s=>s.asleepMin)),tib=EP.mean(ns.map(s=>s.inBedMin)),eff=avg/Math.max(1,tib);
+  const st=ns.filter(s=>s.stages),sum=k=>st.reduce((a,s)=>a+(s.stages[k]||0),0),sl=sum("light")+sum("deep")+sum("rem")||1;
+  const dp=st.length?sum("deep")/sl*100:null,rp=st.length?sum("rem")/sl*100:null;
+  const on=ns.map(s=>{const d=new Date(s.start);let m=d.getHours()*60+d.getMinutes();if(m<12*60)m+=1440;return m}),sdOn=EP.sd(on);
+  let debt=0;ns.forEach((s,i)=>debt+=Math.max(0,(s.need||450)-s.asleepMin)*Math.pow(0.75,i));debt=Math.round(debt);
+  const plan=PLAN||await computePlan(),wk=ns.reduce((a,s)=>a+((s.wakes||[]).filter(w=>w.min>=5).length),0);
+  const row=(l,v,sub,c)=>'<div class="anr"><span>'+l+'</span><b class="num"'+(c?' style="color:'+c+'"':'')+'>'+v+'</b>'+(sub?'<em>'+sub+'</em>':'')+'</div>';
+  const G="#22c55e",Y="#ffc53d",R="#ff5577";
+  let h=row("Ø Schlaf",fmtHM(avg)+" h",fmtHM(tib)+" h im Bett · Effizienz "+Math.round(eff*100)+" %",avg>=420?G:avg>=360?Y:R)
+    +row("Letzte Nacht",fmtHM(last.asleepMin)+" h",(last.wakes&&last.wakes.length?last.wakes.length+" Unterbrechung"+(last.wakes.length>1?"en":"")+" · ":"")+"Bedarf war "+fmtHM(last.need)+" h",last.asleepMin>=last.need*0.85?G:last.asleepMin>=last.need*0.7?Y:R)
+    +(dp!=null?row("Tiefschlaf",Math.round(dp)+" %","Norm ca. 13–23 %",dp>=13?G:dp>=9?Y:R)+row("REM",Math.round(rp)+" %","Norm ca. 20–25 %",rp>=18?G:rp>=13?Y:R):"")
+    +row("Einschlafzeit",sdOn<=30?"regelmäßig":sdOn<=60?"schwankend":"unregelmäßig","± "+Math.round(sdOn)+" Min. um "+pad2(Math.floor(EP.mean(on)/60)%24)+":"+pad2(Math.round(EP.mean(on))%60),sdOn<=30?G:sdOn<=60?Y:R)
+    +row("Schlafschuld",fmtHM(debt)+" h","gewichtet, letzte "+ns.length+" Nächte",debt<30?G:debt<120?Y:R)
+    +row("Bedarf heute Nacht",fmtHM(plan.need)+" h","ins Bett "+fmtTime(plan.bed)+" · aufstehen "+fmtTime(plan.wake),C.cyan);
+  const tips=[];
+  if(avg<420)tips.push("Im Schnitt unter 7 Stunden – das Minimum, das Fachgesellschaften für Erwachsene empfehlen.");
+  if(debt>=60)tips.push("Schlafschuld lässt sich nicht in einer Nacht ausgleichen. Plane 3–4 Nächte mit je 30–60 Min. mehr Schlaf, statt einmal sehr lange zu schlafen.");
+  if(dp!=null&&dp<13)tips.push("Wenig Tiefschlaf: kein Alkohol und kein spätes, schweres Essen in den 3 Stunden vor dem Schlafen; intensives Training eher früher am Tag.");
+  if(rp!=null&&rp<18)tips.push("Wenig REM-Schlaf: REM liegt vor allem im letzten Drittel der Nacht – zu frühes Aufstehen kürzt ihn zuerst.");
+  if(sdOn>45)tips.push("Deine Einschlafzeit schwankt stark. Gleiche Zeiten (± 30 Min.), auch am Wochenende, verbessern Schlaf und Erholung.");
+  if(wk>=2)tips.push("Mehrere längere Unterbrechungen – zählen als Wachzeit im Bett, nicht als Schlaf.");
+  if(!tips.length)tips.push("Dauer, Phasen und Zeiten liegen im empfohlenen Bereich. Weiter so.");
+  box.innerHTML=head+'<div class="ana">'+h+'</div><ul class="tips">'+tips.map(t=>'<li>'+esc(t)+'</li>').join("")+'</ul><p class="sub" style="margin:8px 0 0">Grundlage: AASM/SRS-Empfehlung ≥ 7 h; Phasen-Normen nach Ohayon 2004; Schlafschuld-Studien (Van Dongen 2003, Banks 2010, Kitamura 2016).</p>'}
+const STG=[["awake","Wach","#ffffff"],["light","Leichtschlaf","#8fd3ff"],["deep","Tiefschlaf","#ff9a3d"],["rem","REM-Schlaf","#ff4d5e"]];
+function renderHypno(sl,stg){const f=$("fHyp"),w=$("slWakes");if(!sl||!stg||!stg.seg){f.innerHTML="";f.style.display="none";w.textContent="";return}
+  f.style.display="";const W=f.clientWidth||340,Hh=120,lx=46,rows={awake:0,rem:1,light:2,deep:3},lab=["Wach","REM","Leicht","Tief"],col={awake:"#ffffff",rem:"#ff4d5e",light:"#8fd3ff",deep:"#ff9a3d"};
+  const tot=Math.max(1,(sl.end-sl.start)/60e3),X=m=>lx+(W-lx-4)*m/tot,rh=(Hh-22)/4;let g="";
+  lab.forEach((l,i)=>{g+='<text x="0" y="'+(i*rh+rh/2+4)+'" fill="#8a8a8a" font-size="11">'+l+'</text><line x1="'+lx+'" x2="'+(W-4)+'" y1="'+(i*rh+rh/2)+'" y2="'+(i*rh+rh/2)+'" stroke="#222"/>'});
+  stg.seg.forEach(([t,k,d])=>{const r=rows[k];if(r==null)return;g+='<rect x="'+X(t).toFixed(1)+'" y="'+(r*rh+3)+'" width="'+Math.max(1.2,X(t+d)-X(t)).toFixed(1)+'" height="'+(rh-6)+'" rx="2" fill="'+col[k]+'"/>'});
+  for(let h=Math.ceil(sl.start/H)*H;h<sl.end;h+=H){const m=(h-sl.start)/60e3;if(X(m)>W-24)continue;g+='<text x="'+X(m).toFixed(1)+'" y="'+(Hh-4)+'" fill="#8a8a8a" font-size="10" text-anchor="middle">'+pad2(new Date(h).getHours())+'</text>'}
+  f.innerHTML='<svg viewBox="0 0 '+W+' '+Hh+'" width="100%" height="'+Hh+'">'+g+'</svg>';
+  const wk=(sl.wakes||[]).filter(x=>x.min>=5);
+  w.textContent=fmtTime(sl.start)+" eingeschlafen · "+fmtTime(sl.end)+" aufgewacht"+(wk.length?" · "+wk.length+" längere Unterbrechung"+(wk.length>1?"en":"")+": "+wk.map(x=>fmtTime(x.s)+"–"+fmtTime(x.e)).join(", "):"")}
+function renderStages(sl,stg){renderHypno(sl,stg);const box=$("slStages");
   if(!sl||!stg){box.innerHTML='<p class="mute" style="margin:12px 0 0">'+(sl?"Für die Phasen braucht Eigenpuls die Herzfrequenz der Nacht vom Strap.":"Keine Nacht erkannt.")+'</p>';return}
   const I=EP.STAGE_IDEAL,base=Math.max(sl.need,sl.asleepMin),ideal={awake:Math.round(I.wakeMax*base),light:Math.round(I.light*base),deep:Math.round(I.deep*base),rem:Math.round(I.rem*base)};
   const scale=Math.max(...STG.map(([k])=>Math.max(stg[k],ideal[k])))*1.05||1;
@@ -1581,12 +1675,10 @@ function barChart(fig,pts,o){const svg=fig.querySelector("svg"),W=fig.clientWidt
 let SHRANGE=0;
 $("slHrvRange").onclick=e=>{const b=e.target.closest("button");if(!b)return;SHRANGE=+b.dataset.r;$("slHrvRange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderSleepHrv()};
 async function renderSleepHrv(){
-  if(SHRANGE===0){const d=await computeDay(DAY),sl=d.sleep,pts=[];
-    if(sl){const rows=await DB.range("rr",sl.start,sl.end);
-      for(let w=sl.start;w+5*60e3<=sl.end;w+=5*60e3){let rr=[];rows.forEach(r=>{if(r.t>=w&&r.t<w+5*60e3)rr=rr.concat(r.rr)});const c=EP.cleanRR(rr);
-        if(c.beats.length>=120){const v=EP.rmssd(c.beats);if(isFinite(v))pts.push({x:w+150e3,y:Math.round(v)})}}}
-    const v=pts.map(p=>p.y);
-    $("slHrvLeg").textContent=sl&&v.length?"Nacht "+fmtTime(sl.start)+" – "+fmtTime(sl.end)+" · je 5 Min. · Min "+Math.min(...v)+" · Max "+Math.max(...v)+" ms · hinterlegt: letzte 3 Stunden, aus denen der Nachtwert"+(sl.hrv!=null?" ("+Math.round(sl.hrv)+" ms)":"")+" stammt":"";
+  if(SHRANGE===0){const d=await computeDay(DAY),sl=d.sleep;let pts=[],cov=0;
+    if(sl){const rows=await DB.range("rr",sl.start,sl.end),r=EP.hrvSeries(rows,sl.start,sl.end);pts=r.pts.map(p=>({x:p.x,y:p.y}));cov=r.coverage;if(!r.pts.some(p=>p.y!=null))pts=[]}
+    const v=pts.filter(p=>p.y!=null).map(p=>p.y);
+    $("slHrvLeg").textContent=sl&&v.length?"Nacht "+fmtTime(sl.start)+" – "+fmtTime(sl.end)+" · alle 5 Min., geglättet · "+Math.round(cov*100)+" % gemessen, kurze Lücken überbrückt · Min "+Math.min(...v)+" · Max "+Math.max(...v)+" ms · hinterlegt: letzte 3 Stunden, aus denen der Nachtwert"+(sl.hrv!=null?" ("+Math.round(sl.hrv)+" ms)":"")+" stammt":"";
     lineChart($("fSlHrv"),pts,{color:"#0099ff",unit:" ms",time:true,minRange:20,shade:sl?[Math.max(sl.start,sl.end-3*H),sl.end]:null,empty:sl?"Zu wenige saubere R-R-Daten in dieser Nacht":"Keine Nacht erkannt"});return}
   const t=midnight(Date.now()),pts=[];for(let i=SHRANGE-1;i>=0;i--){const d=await computeDay(t-i*D);pts.push({x:d.d0,y:d.sleep&&d.sleep.hrv!=null?Math.round(d.sleep.hrv):null})}
   const v=pts.filter(p=>p.y!=null).map(p=>p.y);
@@ -1818,7 +1910,7 @@ new ResizeObserver(()=>drawLive()).observe($("liveFig"));
 const SY={on:false,first:0,last:0,recs:0,bad:0,layout:null,buf:new Map(),timer:null,batches:0,motion:0,est:null};
 const newEst=()=>new EP.StepEstimator({cadence:+S.cad||105,thr:+S.thr||0.06});
 function syncUi(txt,pct){$("syncBox").classList.toggle("on",SY.on||!!txt);$("syncTxt").textContent=txt||"";$("syncPct").textContent=pct!=null?pct+" %":"";$("syncBar").style.width=(pct||0)+"%"}
-function onHistRecord(r){const t=Math.floor(r.ts*1000/60e3)*60e3;let b=SY.buf.get(t);if(!b){b={sum:0,n:0,rr:[],mot:false,steps:0};SY.buf.set(t,b)}b.sum+=r.hr;b.n++;b.rr.push(...r.rr);
+function onHistRecord(r){const t=Math.floor(r.ts*1000/60e3)*60e3;let b=SY.buf.get(t);if(!b){b={sum:0,n:0,rr:[],mot:false,steps:0};SY.buf.set(t,b)}b.sum+=r.hr;b.n++;if(r.rr.length){if(b.rr.length&&(r.ts-(b.lt||0)>1||r.rrDrop))b.rr.push(0);b.rr.push(...r.rr);b.lt=r.ts}else if(b.rr.length&&r.hr>0&&r.ts-(b.lt||0)>2){b.rr.push(0);b.lt=r.ts}
   if(r.motion){b.mot=true;SY.motion++}if(SY.est)SY.est.push(r.ts,r.motion);
   SY.recs++;if(!SY.first)SY.first=r.ts*1000;SY.last=Math.max(SY.last,r.ts*1000);
   if(SY.recs%200===0){const p=Math.min(99,Math.round((SY.last-SY.first)/Math.max(1,Date.now()-SY.first)*100));syncUi("Geladen bis "+fmtDate(SY.last,{weekday:"short"})+" "+fmtTime(SY.last)+" · "+SY.recs.toLocaleString("de-DE")+" Datensätze",p)}}
@@ -1826,7 +1918,11 @@ async function flushHist(){if(!SY.buf.size)return;if(SY.est)SY.est.take().forEac
   const mins=[],rrs=[];SY.buf.forEach((b,t)=>{const row={t,hr:Math.round(b.sum/b.n),n:b.n,src:"strap"};if(b.mot)row.steps=Math.round(b.steps);mins.push(row);if(b.rr.length)rrs.push({t,rr:b.rr})});
   /* Minuten, die schon mit Garmin abgeglichen sind, nicht überschreiben – Strap-Werte für einen späteren Neu-Abgleich merken */
   if(mins.length){let lo=Infinity,hi=-Infinity;mins.forEach(m=>{if(m.t<lo)lo=m.t;if(m.t>hi)hi=m.t});const ex=await DB.range("minutes",lo,hi+1),prot=new Set(ex.filter(r=>r.src==="merged"||r.src==="garmin").map(r=>r.t));
-    if(prot.size){if(!SY.late)SY.late=new Map();for(let i=mins.length-1;i>=0;i--)if(prot.has(mins[i].t)){SY.late.set(mins[i].t,mins[i]);mins.splice(i,1)}}}SY.buf.clear();
+    if(prot.size){if(!SY.late)SY.late=new Map();for(let i=mins.length-1;i>=0;i--)if(prot.has(mins[i].t)){SY.late.set(mins[i].t,mins[i]);mins.splice(i,1)}}
+    /* Minute, die über zwei Ladeblöcke verteilt kam: mit dem schon gespeicherten Teil zusammenführen statt überschreiben */
+    const exM=new Map(ex.filter(r=>r.src==="strap").map(r=>[r.t,r])),exR=new Map((await DB.range("rr",lo,hi+1)).map(r=>[r.t,r.rr])),rrM=new Map(rrs.map(r=>[r.t,r]));
+    mins.forEach(m=>{const o=exM.get(m.t);if(!o||!o.n||o.n+m.n>62)return;m.hr=Math.round((o.hr*o.n+m.hr*m.n)/(o.n+m.n));m.n+=o.n;if(o.steps)m.steps=(m.steps||0)+o.steps;
+      const orr=exR.get(m.t);if(orr&&orr.length){const r=rrM.get(m.t);if(r)r.rr=orr.concat([0],r.rr);else rrs.push({t:m.t,rr:orr})}})}SY.buf.clear();
   await DB.putMany("minutes",mins);if(rrs.length)await DB.putMany("rr",rrs)}
 function armSyncTimeout(){clearTimeout(SY.timer);SY.timer=setTimeout(async()=>{if(!SY.on)return;await flushHist();SY.on=false;
   if(SY.recs){await afterSync();syncUi("")}else{syncUi("Keine gespeicherten Daten erhalten. Schick mir gern den Debug-Log (Einstellungen).",null);setTimeout(()=>syncUi(""),9000)}},20000)}
@@ -1954,7 +2050,7 @@ const live=()=>BLE.state==="on"||L.demo;
 const CHK={on:false,rr:[],t0:0,dur:120,timer:null,tags:new Set(),lastId:null,onRR(v){if(this.on)this.rr.push(v)}};
 $("tagChips").innerHTML=TAGS.map(t=>'<button class="chip" aria-pressed="false" data-tag="'+esc(t)+'">'+esc(t)+'</button>').join("");
 $("tagChips").onclick=e=>{const b=e.target.closest("[data-tag]");if(!b)return;const t=b.dataset.tag;CHK.tags.has(t)?CHK.tags.delete(t):CHK.tags.add(t);b.setAttribute("aria-pressed",CHK.tags.has(t))};
-function updateCheckHint(){const ok=live();$("chkStart").disabled=!ok;$("sesStart").disabled=!ok;$("chkHint").textContent=ok?"":"Verbinde zuerst deinen Strap (oben rechts)."}
+function updateCheckHint(){const ok=live();$("chkStart").disabled=!ok;$("chkHint").textContent=ok?"":"Verbinde zuerst deinen Strap (oben rechts)."}
 $("chkStart").onclick=()=>{CHK.on=true;CHK.rr=[];CHK.t0=Date.now();$("chkIdle").classList.add("hide");$("chkRun").classList.remove("hide");$("chkRes").classList.add("hide");
   ring($("ringChk"),0,C.cyan,"2:00","verbleibend");tryWake(true);
   CHK.timer=setInterval(()=>{const el=(Date.now()-CHK.t0)/1000,left=Math.max(0,CHK.dur-el),c=EP.cleanRR(CHK.rr);
@@ -1973,24 +2069,105 @@ $("chkDel").onclick=async()=>{if(CHK.lastId){await DB.del("hrv_checks",CHK.lastI
 let wake=null;async function tryWake(on){try{if(on&&navigator.wakeLock)wake=await navigator.wakeLock.request("screen");else if(wake){await wake.release();wake=null}}catch(e){}}
 
 /* ---------- Aktivität ---------- */
-const SES={on:false,t0:0,last:0,trimp:0,sum:0,n:0,max:0,zones:[0,0,0,0,0,0],timer:null,elapsed(){return(Date.now()-this.t0)/1000},
-  onHr(hr,now){if(!this.on)return;const dt=this.last?Math.min(5,(now-this.last)/1000):1;this.last=now;this.trimp+=EP.trimpStep(hr,dt,restHr(),maxHr(),S.sex);this.sum+=hr;this.n++;this.max=Math.max(this.max,hr);this.zones[EP.zoneOf(hr,maxHr())]+=dt}};
-$("sesStart").onclick=()=>{Object.assign(SES,{on:true,t0:Date.now(),last:0,trimp:0,sum:0,n:0,max:0,zones:[0,0,0,0,0,0]});$("sesIdle").classList.add("hide");$("sesRun").classList.remove("hide");tryWake(true);SES.timer=setInterval(renderSesRun,1000);renderSesRun()};
-function renderSesRun(){const st=EP.strain(SES.trimp);ring($("rSes"),st/21,C.strain,dec(st),"Anstrengung");$("sDur").textContent=fmtDur(SES.elapsed());$("sTrimp").textContent=Math.round(SES.trimp);$("sAvg").textContent=SES.n?Math.round(SES.sum/SES.n):"–";$("sMaxHr").textContent=SES.max||"–";
-  const z=L.hr?EP.zoneOf(L.hr,maxHr()):null;$("sZoneTxt").textContent=z==null?"Kein Signal":ZN[z]+" · "+Math.round(L.hr/maxHr()*100)+" % Max-HF";$("sZoneTxt").style.color=z==null?"":ZC[z];$("sZones").innerHTML=zoneRows(SES.zones)}
+/* Sportarten wie in der WHOOP-App (Auswahl). gps: 1 = Tempo min/km, 2 = Geschwindigkeit km/h; k: e Ausdauer, s Kraft, t Spiel, w Wasser, m Körper & Geist */
+const SPORTS=[["run","Laufen","Ausdauer",1,"e"],["tread","Laufband","Ausdauer",0,"e"],["walk","Gehen","Ausdauer",1,"e"],["hike","Wandern","Ausdauer",1,"e"],["ruck","Rucking","Ausdauer",1,"e"],
+ ["bike","Radfahren","Ausdauer",2,"e"],["mtb","Mountainbike","Ausdauer",2,"e"],["spin","Indoor-Cycling","Ausdauer",0,"e"],["row","Rudern","Ausdauer",0,"e"],["swim","Schwimmen","Ausdauer",0,"w"],["ellip","Crosstrainer","Ausdauer",0,"e"],["stair","Stepper","Ausdauer",0,"e"],
+ ["weights","Krafttraining","Kraft & Fitness",0,"s"],["func","Functional Fitness","Kraft & Fitness",0,"s"],["hiit","HIIT","Kraft & Fitness",0,"s"],["calis","Calisthenics","Kraft & Fitness",0,"s"],["climb","Klettern / Bouldern","Kraft & Fitness",0,"s"],["box","Boxen","Kraft & Fitness",0,"e"],["martial","Kampfsport","Kraft & Fitness",0,"e"],
+ ["soccer","Fußball","Spiel & Schläger",1,"t"],["bball","Basketball","Spiel & Schläger",0,"t"],["hand","Handball","Spiel & Schläger",0,"t"],["volley","Volleyball","Spiel & Schläger",0,"t"],["tennis","Tennis","Spiel & Schläger",0,"t"],["padel","Padel","Spiel & Schläger",0,"t"],["squash","Squash","Spiel & Schläger",0,"t"],["badm","Badminton","Spiel & Schläger",0,"t"],["tt","Tischtennis","Spiel & Schläger",0,"t"],["golf","Golf","Spiel & Schläger",1,"t"],
+ ["ski","Ski alpin","Outdoor & Winter",2,"e"],["xc","Langlauf","Outdoor & Winter",1,"e"],["snow","Snowboard","Outdoor & Winter",2,"e"],["skate","Inlineskaten","Outdoor & Winter",2,"e"],["sup","Stand-up-Paddling","Outdoor & Winter",2,"e"],["kayak","Kajak","Outdoor & Winter",2,"e"],
+ ["yoga","Yoga","Körper & Geist",0,"m"],["pilates","Pilates","Körper & Geist",0,"m"],["mobil","Dehnen / Mobility","Körper & Geist",0,"m"],["dance","Tanzen","Körper & Geist",0,"e"],["medit","Meditation","Körper & Geist",0,"m"],["breath","Atemübung","Körper & Geist",0,"m"],
+ ["kids","Spielen mit Kindern","Alltag",0,"e"],["garden","Gartenarbeit","Alltag",0,"e"],["house","Hausarbeit","Alltag",0,"e"],["other","Sonstige Aktivität","Alltag",0,"e"]];
+const SP=Object.fromEntries(SPORTS.map(x=>[x[0],{key:x[0],name:x[1],grp:x[2],gps:x[3],k:x[4]}]));
+const SP_HINT={e:"Strain aus deiner Herzfrequenz, Zonen nach Herzfrequenzreserve.",s:"Bei Kraftsport unterschätzt die Herzfrequenz die Muskelbelastung – zähle deine Sätze mit, sie werden mit der Einheit gespeichert.",
+ t:"Intervall-Belastung: Strain und Zeit in den oberen Zonen sind hier aussagekräftiger als die Ø-Herzfrequenz.",m:"Ziel ist eine ruhige Herzfrequenz – Eigenpuls zeigt dir, wie weit sie während der Einheit sinkt.",
+ w:"Unter Wasser reißt Bluetooth ab. Starte, leg das Handy an den Beckenrand und beende danach – Eigenpuls holt die Herzfrequenz beim nächsten Aktualisieren vom Strap."};
+const SES={on:false,t0:0,last:0,trimp:0,sum:0,n:0,max:0,min:0,kcal:0,zones:[0,0,0,0,0,0],timer:null,sport:SP.other,sets:0,dist:0,gw:null,gp:null,acc:null,day0:0,tgt:null,elapsed(){return(Date.now()-this.t0)/1000},
+  onHr(hr,now){if(!this.on)return;const dt=this.last?Math.min(5,(now-this.last)/1000):1;this.last=now;const rest=restHr(),mx=maxHr(),p=prof();this.trimp+=EP.trimpStep(hr,dt,rest,mx,S.sex);this.sum+=hr;this.n++;this.max=Math.max(this.max,hr);this.min=this.min?Math.min(this.min,hr):hr;
+    this.kcal+=(EP.activeKcal(hr,p)+EP.bmr(p)/1440)*dt/60;this.zones[EP.zoneHRR(hr,rest,mx)]+=dt}};
+const recentSports=()=>{const seen=[];SESSIONS.slice().sort((a,b)=>b.start-a.start).forEach(s=>{if(s.sportKey&&SP[s.sportKey]&&!seen.includes(s.sportKey))seen.push(s.sportKey)});return seen.slice(0,4)};
+function sportGrid(keys){return '<div class="spg">'+keys.map(k=>'<button class="spb" data-sp="'+k+'"><i style="background:'+spCol(SP[k].name)+'"></i>'+esc(SP[k].name)+'</button>').join("")+'</div>'}
+function sportCatalog(){const grp=[...new Set(SPORTS.map(x=>x[2]))],rec=recentSports();
+  return (rec.length?'<p class="lbl" style="margin:4px 0 6px">Zuletzt</p>'+sportGrid(rec):'')+grp.map(g=>'<p class="lbl" style="margin:12px 0 6px">'+esc(g)+'</p>'+sportGrid(SPORTS.filter(x=>x[2]===g).map(x=>x[0]))).join("")}
+function renderSportCat(){$("sportCat").innerHTML=sportCatalog()}
+$("sportCat").addEventListener("click",e=>{const b=e.target.closest("[data-sp]");if(b)sportSetup(b.dataset.sp)});
+function pickSport(cb,title){sheet(title||"Aktivität wählen",'<input type="search" id="spQ" placeholder="Sportart suchen" class="spq" autocomplete="off"><div id="spList">'+sportCatalog()+'</div>');
+  const box=$("sheetB");box.querySelector("#spQ").oninput=e=>{const q=e.target.value.trim().toLowerCase();box.querySelector("#spList").innerHTML=q?sportGrid(SPORTS.filter(x=>x[1].toLowerCase().includes(q)).map(x=>x[0])):sportCatalog()};
+  box.querySelector("#spList").onclick=e=>{const b=e.target.closest("[data-sp]");if(b)cb(b.dataset.sp)}}
+async function todayTarget(){const d=await computeDay(midnight(Date.now()));return {tg:EP.strainTarget(d.rec),rec:d.rec,trimp:d.trimp}}
+async function sportSetup(key){const sp=SP[key]||SP.other,t=await todayTarget();
+  sheet(sp.name,'<p class="sub" style="margin:0 0 10px">'+esc(SP_HINT[sp.k])+(sp.gps?" Distanz und "+(sp.gps===2?"Geschwindigkeit":"Tempo")+" per GPS des iPhones (Bildschirm bleibt an).":"")+'</p>'
+    +'<p style="margin:0 0 14px">Ziel-Strain heute: <b class="num" style="color:var(--strain)">'+t.tg[0]+'–'+t.tg[1]+'</b> <span class="mute small">'+(t.rec!=null?"bei "+t.rec+" % Recovery":"ohne Recovery-Wert")+' · bisher '+dec(EP.strain(t.trimp))+'</span></p>'
+    +(live()?'':'<p class="sub" style="margin:0 0 12px;color:var(--yellow)">Strap gerade nicht verbunden – die Herzfrequenz holt Eigenpuls beim nächsten Aktualisieren nach.</p>')+(sp.gps?'<label class="row" style="gap:10px;align-items:center;margin:0 0 12px"><input type="checkbox" id="spGps" checked> GPS für Distanz verwenden</label>':'')
+    +'<button class="btn wide blue" id="spGo">Jetzt starten</button>'
+    +'<details style="margin-top:12px"><summary class="mute small" style="cursor:pointer;min-height:32px">Nachträglich erfassen</summary><div class="times"><label>Beginn<input type="datetime-local" id="spS"></label><label>Ende<input type="datetime-local" id="spE"></label></div><button class="btn wide ghost" id="spAdd" style="margin-top:10px">Aus Strap-Daten erfassen</button></details>');
+  const b=$("sheetB"),now=Date.now();b.querySelector("#spS").value=toLocalInput(now-3600e3);b.querySelector("#spE").value=toLocalInput(now);
+  b.querySelector("#spGo").onclick=()=>{const g=b.querySelector("#spGps");$("sheet").classList.remove("on");startSession(sp,g?g.checked:false,t)};
+  b.querySelector("#spAdd").onclick=async()=>{const s0=new Date(b.querySelector("#spS").value).getTime(),e0=new Date(b.querySelector("#spE").value).getTime();
+    if(!(e0>s0)||e0-s0>12*H||e0>Date.now()+60e3){toast("Bitte gültige Zeiten eingeben");return}
+    const st=await statsFromMins(s0,e0);if(!st){toast("Keine Strap-Daten in dieser Zeit – erst aktualisieren");return}
+    const s={id:uid(),src:"live",sport:sp.name,sportKey:sp.key,start:s0,end:e0,dur:Math.round((e0-s0)/1000),...st,manual:true};
+    $("sheet").classList.remove("on");if(L.demo){toast("Demo: nicht gespeichert");return}await DB.put("sessions",s);await reload();renderSessions();showSession(s)}}
+/* Kennzahlen einer Zeitspanne aus den gespeicherten Strap-Minuten (für Nachtragen, Zuordnen, Schwimmen) */
+async function statsFromMins(a,b){const mm=(await DB.range("minutes",Math.floor(a/60e3)*60e3,b)).filter(m=>m.hr>0);if(mm.length<Math.max(3,(b-a)/60e3*0.3))return null;
+  const rest=restHr(),mx=maxHr(),p=prof();let tr=0,kc=0,sum=0,max=0;const z=[0,0,0,0,0,0];
+  mm.forEach(m=>{tr+=EP.trimpStep(m.hr,60,rest,mx,S.sex);kc+=EP.activeKcal(m.hr,p)+EP.bmr(p)/1440;sum+=m.hr;max=Math.max(max,m.hr);z[EP.zoneHRR(m.hr,rest,mx)]+=60});
+  return {avg:Math.round(sum/mm.length),max,trimp:+tr.toFixed(1),zones:z,kcal:Math.round(kc)}}
+function startSession(sp,gps,t){Object.assign(SES,{on:true,t0:Date.now(),last:0,trimp:0,sum:0,n:0,max:0,min:0,kcal:0,zones:[0,0,0,0,0,0],sport:sp,sets:0,dist:0,gp:null,acc:null,day0:t?t.trimp:0,tgt:t?t.tg:null});
+  $("sSport").textContent=sp.name;$("sGps").classList.toggle("hide",!gps);$("sSets").classList.toggle("hide",sp.k!=="s");$("sHint").textContent=SP_HINT[sp.k];$("sHint").classList.toggle("hide",sp.k!=="w"&&sp.k!=="s");
+  $("sPaceL").textContent=sp.gps===2?"Geschwindigkeit":"Tempo";$("sPaceU").textContent=sp.gps===2?"km/h":"/km";$("sSetN").textContent="0";$("sSetTxt").textContent="";
+  if(gps&&navigator.geolocation){$("sGpsQ").textContent="suche …";try{SES.gw=navigator.geolocation.watchPosition(onGps,e=>{$("sGpsQ").textContent=e.code===1?"nicht erlaubt":"kein Signal"},{enableHighAccuracy:true,maximumAge:2000,timeout:20000})}catch(e){$("sGpsQ").textContent="nicht verfügbar"}}
+  $("sesIdle").classList.add("hide");$("sesRun").classList.remove("hide");tryWake(true);SES.timer=setInterval(renderSesRun,1000);renderSesRun()}
+const hav=(a,b)=>{const R=6371e3,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function onGps(pos){const c=pos.coords,pt={lat:c.latitude,lon:c.longitude,t:pos.timestamp,acc:c.accuracy};SES.acc=c.accuracy;$("sGpsQ").textContent=c.accuracy<=15?"gut":c.accuracy<=35?"mittel":"schwach";
+  if(!SES.on||c.accuracy>35)return;if(SES.gp){const d=hav(SES.gp,pt),dt=(pt.t-SES.gp.t)/1000;if(d<Math.max(3,c.accuracy*0.3))return;if(dt>0&&d/dt>(SES.sport.gps===2?30:9))return;SES.dist+=d}SES.gp=pt}
+function renderSesRun(){const st=EP.strain(SES.trimp),tg=SES.tgt;ring($("rSes"),st/21,C.strain,dec(st),"Strain",tg?[tg[0]/21,tg[1]/21]:null);$("sDur").textContent=fmtDur(SES.elapsed());$("sKcal").textContent=Math.round(SES.kcal);$("sAvg").textContent=SES.n?Math.round(SES.sum/SES.n):"–";$("sMaxHr").textContent=SES.max||"–";
+  const rest=restHr(),mx=maxHr(),z=L.hr?EP.zoneHRR(L.hr,rest,mx):null;$("sZoneTxt").textContent=z==null?"Kein Signal vom Strap":ZN[z]+" · "+Math.max(0,Math.round((L.hr-rest)/Math.max(1,mx-rest)*100))+" % HF-Reserve";$("sZoneTxt").style.color=z==null?"":ZC[z];$("sZones").innerHTML=zoneRows(SES.zones);
+  if(tg){const ds=EP.strain(SES.day0+SES.trimp);$("sDayStrain").textContent="Tages-Strain "+dec(ds)+" · Ziel "+tg[0]+"–"+tg[1]+(ds>=tg[0]&&ds<=tg[1]?" · im Zielbereich":ds>tg[1]?" · über dem Ziel":"")}
+  if(!$("sGps").classList.contains("hide")){$("sDist").textContent=dec(SES.dist/1000,2);const el=SES.elapsed();
+    $("sPace").textContent=SES.dist<50?"–":SES.sport.gps===2?dec(SES.dist/1000/(el/3600),1):(()=>{const sk=el/(SES.dist/1000);return Math.floor(sk/60)+":"+pad2(Math.round(sk%60))})()}}
 function zoneRows(zs){const tot=zs.reduce((a,b)=>a+b,0)||1;return [5,4,3,2,1,0].map(i=>'<div class="zrow"><span>'+ZN[i]+'</span><div class="tr"><i style="width:'+(zs[i]/tot*100).toFixed(1)+'%;background:'+ZC[i]+'"></i></div><span class="v">'+fmtDur(zs[i])+'</span></div>').join("")}
-$("sesStop").onclick=async()=>{clearInterval(SES.timer);SES.on=false;tryWake(false);const dur=SES.elapsed();$("sesRun").classList.add("hide");$("sesIdle").classList.remove("hide");
-  if(dur<60||!SES.n){toast("Unter 1 Minute – nicht gespeichert");return}
-  const s={id:uid(),start:SES.t0,end:Date.now(),dur:Math.round(dur),avg:Math.round(SES.sum/SES.n),max:SES.max,trimp:+SES.trimp.toFixed(1),zones:SES.zones.map(z=>Math.round(z))};
+$("sesStart").onclick=()=>pickSport(k=>sportSetup(k));
+$("sesAdd").onclick=()=>pickSport(k=>sportSetup(k),"Aktivität nachtragen");
+$("sSetPlus").onclick=()=>{SES.sets++;$("sSetN").textContent=SES.sets;$("sSetTxt").textContent="Satz "+SES.sets+" um "+fmtTime(Date.now())+" · HF "+(L.hr||"–")};
+$("sSetMinus").onclick=()=>{SES.sets=Math.max(0,SES.sets-1);$("sSetN").textContent=SES.sets};
+function endRun(){clearInterval(SES.timer);SES.on=false;tryWake(false);if(SES.gw!=null&&navigator.geolocation){navigator.geolocation.clearWatch(SES.gw);SES.gw=null}$("sesRun").classList.add("hide");$("sesIdle").classList.remove("hide")}
+$("sesDiscard").onclick=()=>{endRun();toast("Aktivität verworfen")};
+$("sesStop").onclick=async()=>{const dur=SES.elapsed(),end=Date.now();endRun();
+  if(dur<60){toast("Unter 1 Minute – nicht gespeichert");return}
+  const sp=SES.sport;let s={id:uid(),src:"live",sport:sp.name,sportKey:sp.key,start:SES.t0,end,dur:Math.round(dur),sets:SES.sets||null,dist:SES.dist>=50?Math.round(SES.dist):null};
+  const cover=SES.n/Math.max(1,dur);
+  if(SES.n&&cover>=0.3)Object.assign(s,{avg:Math.round(SES.sum/SES.n),max:SES.max,trimp:+SES.trimp.toFixed(1),zones:SES.zones.map(z=>Math.round(z)),kcal:Math.round(SES.kcal)});
+  else{await flushMinute();const st=await statsFromMins(SES.t0,end);if(st)Object.assign(s,st);else Object.assign(s,{avg:null,max:null,trimp:0,zones:[0,0,0,0,0,0],kcal:null,pending:true})}
   if(L.demo){toast("Demo: Strain "+dec(EP.strain(s.trimp))+" (nicht gespeichert)");return}
-  await flushMinute();await DB.put("sessions",s);await reload();renderSessions();
-  sheet("Aktivität gespeichert",'<p class="num" style="font-size:44px;margin:4px 0;color:var(--strain)">'+dec(EP.strain(s.trimp))+' <span class="unit">Strain</span></p><p class="num">'+fmtDur(s.dur)+' · Ø '+s.avg+' bpm · max '+s.max+' bpm · '+Math.round(s.trimp)+' TRIMP</p>'+zoneRows(s.zones))};
-async function renderSessions(){$("sesMax").textContent=maxHr();renderTrainingHistory();const items=SESSIONS.filter(s=>!s.mergedInto).map(s=>({k:"s",t:s.start,s}));
-  const t0=midnight(Date.now());for(let i=0;i<14;i++){const d=await computeDay(t0-i*D);d.auto.forEach(a=>items.push({k:"a",t:a.start,a}))}
-  items.sort((a,b)=>b.t-a.t);const l=items.slice(0,15);
-  $("sesList").innerHTML=l.length?l.map(it=>{if(it.k==="a"){const a=it.a;return '<li><span>'+esc(fmtDate(a.start))+' · '+esc(fmtTime(a.start))+' <span class="mute small">· Whoop, automatisch erkannt</span><div class="meta num">'+fmtDur((a.end-a.start)/1000)+' · Ø '+a.avg+' bpm · max '+a.max+'</div></span><span></span></li>'}
-    const s=it.s,g=s.src==="garmin";return '<li'+(g?' data-cmp="'+esc(s.id)+'" style="cursor:pointer"':'')+'><span>'+esc(fmtDate(s.start))+' · '+esc(fmtTime(s.start))+(g?' <span class="badge" style="background:#22c55e;font-size:12px">'+esc(s.sport||"Garmin")+' · abgeglichen</span>':'')+'<div class="meta num">'+fmtDur(s.dur)+' · Ø '+s.avg+' bpm · max '+s.max+(s.dist?' · '+dec(s.dist/1000,2)+' km':'')+'</div></span><span class="num" style="text-align:right;color:var(--strain);font-size:22px">'+dec(EP.strain(s.trimp))+'<div class="meta">Strain</div></span></li>'}).join(""):'<li class="mute">Noch keine Aktivitäten.</li>'}
-$("sesList").addEventListener("click",e=>{const li=e.target.closest("[data-cmp]");if(!li)return;const s=SESSIONS.find(x=>x.id===li.dataset.cmp);if(s)openSavedCmp(s)});
+  await flushMinute();await DB.put("sessions",s);await reload();renderSessions();showSession(s)};
+function showSession(s){const st=EP.strain(s.trimp||0);
+  sheet(s.sport||"Aktivität",'<p class="mute small" style="margin:0">'+esc(fmtDate(s.start,{weekday:"long",day:"numeric",month:"long"}))+' · '+fmtTime(s.start)+'–'+fmtTime(s.end||s.start+s.dur*1000)+'</p>'
+    +(s.pending?'<p>Noch keine Herzfrequenz für diese Zeit. Sobald du den Strap aktualisierst, berechnet Eigenpuls Strain und Zonen nach.</p>':
+    '<p class="num" style="font-size:44px;margin:4px 0;color:var(--strain)">'+dec(st)+' <span class="unit">Strain</span></p>')
+    +'<div class="ana">'+[["Dauer",fmtDur(s.dur)],["Ø Herzfrequenz",s.avg?s.avg+" bpm":"–"],["Max. Herzfrequenz",s.max?s.max+" bpm":"–"],["Kalorien",s.kcal!=null?Math.round(s.kcal)+" kcal":s.kcalG?s.kcalG+" kcal":"–"]]
+      .concat(s.dist?[["Distanz",dec(s.dist/1000,2)+" km"],[SP[s.sportKey]&&SP[s.sportKey].gps===2?"Ø Geschwindigkeit":"Ø Tempo",SP[s.sportKey]&&SP[s.sportKey].gps===2?dec(s.dist/1000/(s.dur/3600),1)+" km/h":(()=>{const sk=s.dur/(s.dist/1000);return Math.floor(sk/60)+":"+pad2(Math.round(sk%60))+" /km"})()]]:[])
+      .concat(s.sets?[["Sätze",String(s.sets)]]:[]).map(([l,v])=>'<div class="anr"><span>'+l+'</span><b class="num">'+v+'</b></div>').join("")+'</div>'
+    +(s.zones&&!s.pending?'<p class="lbl" style="margin:14px 0 4px">Zeit in Zonen</p>'+zoneRows(s.zones):'')
+    +'<div class="row" style="gap:8px;margin-top:14px"><button class="btn ghost" data-chsp="'+esc(s.id)+'">Sportart ändern</button><button class="btn ghost" data-delses="'+esc(s.id)+'">Löschen</button></div>');
+  const b=$("sheetB");b.querySelector("[data-chsp]").onclick=()=>pickSport(async k=>{s.sport=SP[k].name;s.sportKey=k;await DB.put("sessions",s);await reload();renderSessions();showSession(s)},"Sportart ändern");
+  b.querySelector("[data-delses]").onclick=async()=>{await DB.del("sessions",s.id);await reload();renderSessions();$("sheet").classList.remove("on");toast("Aktivität gelöscht")}}
+let SESTAB="today";
+$("sesTabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;SESTAB=b.dataset.t;$("sesTabs").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderSessions()};
+async function renderSessions(){$("sesMax").textContent=maxHr();renderTrainingHistory();renderSportCat();
+  /* ausstehende Einheiten (z. B. Schwimmen) nachberechnen, sobald Strap-Daten da sind */
+  for(const s of SESSIONS.filter(x=>x.pending&&!x.mergedInto)){const st=await statsFromMins(s.start,s.end||s.start+s.dur*1000);if(st){Object.assign(s,st);delete s.pending;if(!L.demo)await DB.put("sessions",s)}}
+  const t0=midnight(Date.now()),days=SESTAB==="today"?1:60,from=t0-(days-1)*D;
+  const items=SESSIONS.filter(s=>!s.mergedInto&&s.start>=from).map(s=>({k:"s",t:s.start,s}));
+  for(let i=0;i<Math.min(days,21);i++){const d=await computeDay(t0-i*D);d.auto.forEach(a=>items.push({k:"a",t:a.start,a}))}
+  items.sort((a,b)=>b.t-a.t);let lastDay="";
+  $("sesList").innerHTML=items.length?items.map(it=>{const day=fmtDate(it.t,{weekday:"long",day:"numeric",month:"long"}),hd=SESTAB==="all"&&day!==lastDay?'<li class="dayh">'+esc(day)+'</li>':"";lastDay=day;
+    if(it.k==="a"){const a=it.a;return hd+'<li data-auto="'+a.start+'-'+a.end+'" style="cursor:pointer"><span>'+esc(fmtTime(a.start))+' · Automatisch erkannt <span class="mute small">· tippen zum Zuordnen</span><div class="meta num">'+fmtDur((a.end-a.start)/1000)+' · Ø '+a.avg+' bpm · max '+a.max+'</div></span><span></span></li>'}
+    const s=it.s,g=s.src==="garmin";return hd+'<li data-ses="'+esc(s.id)+'" style="cursor:pointer"><span><i class="sdot" style="background:'+spCol(s.sport||"Aktivität (Whoop)")+'"></i>'+esc(s.sport||"Aktivität")+' <span class="mute small">· '+esc(fmtTime(s.start))+'</span>'+(g?' <span class="badge" style="background:#22c55e;font-size:12px">Garmin · abgeglichen</span>':'')
+      +'<div class="meta num">'+fmtDur(s.dur)+(s.avg?' · Ø '+s.avg+' bpm':'')+(s.kcal!=null?' · '+Math.round(s.kcal)+' kcal':'')+(s.dist?' · '+dec(s.dist/1000,2)+' km':'')+(s.sets?' · '+s.sets+' Sätze':'')+'</div></span><span class="num" style="text-align:right;color:var(--strain);font-size:22px">'+(s.pending?"…":dec(EP.strain(s.trimp||0)))+'<div class="meta">Strain</div></span></li>'}).join(""):'<li class="mute">'+(SESTAB==="today"?"Heute noch keine Aktivität.":"Noch keine Aktivitäten.")+'</li>'}
+$("sesList").addEventListener("click",e=>{const li=e.target.closest("[data-ses],[data-auto]");if(!li)return;
+  if(li.dataset.auto){const [a,b]=li.dataset.auto.split("-").map(Number);pickSport(async k=>{const st=await statsFromMins(a,b);if(!st){toast("Keine Strap-Daten");return}
+    const s={id:uid(),src:"live",sport:SP[k].name,sportKey:k,start:a,end:b,dur:Math.round((b-a)/1000),...st,auto:true};if(L.demo){toast("Demo: nicht gespeichert");return}await DB.put("sessions",s);await reload();renderSessions();showSession(s)},"Was hast du gemacht?");return}
+  const s=SESSIONS.find(x=>x.id===li.dataset.ses);if(!s)return;if(s.src==="garmin")openSavedCmp(s);else showSession(s)});
 
 /* ---------- Einstellungen ---------- */
 /* ---------- Garmin-Abgleich ---------- */
@@ -2266,7 +2443,9 @@ new ResizeObserver(()=>{if($("s-zyklus").classList.contains("on")&&CYM)renderTre
 /* ---------- Schlafplan ---------- */
 let PLAN=null;
 async function computePlan(){const now=Date.now(),today=await computeDay(midnight(now));
-  const nights=Object.values(SLEEPS).filter(s=>s.end>now-14*D&&s.asleepMin>120);
+  /* auch die gerade erkannte, noch nicht abgeschlossene Nacht einbeziehen (wird sonst erst ab 14 Uhr gespeichert) */
+  const nm=new Map(Object.values(SLEEPS).map(s=>[s.id,s]));if(today.sleep)nm.set(today.sleep.id||"today",today.sleep);
+  const nights=[...nm.values()].filter(s=>s.end>now-14*D&&s.asleepMin>120);
   const al=ALARMS.filter(a=>a.on).map(a=>EP.nextAlarmTs(a,now)).filter(Boolean).sort((a,b)=>a-b)[0]||null;
   return EP.sleepPlan({nights,baseH:+S.need||7.5,strain:today.strain||0,alarmTs:al,now})}
 const hmDur=m=>Math.floor(m/60)+":"+String(Math.round(m%60)).padStart(2,"0");
@@ -2399,10 +2578,11 @@ let THR=30;
 const SPORT_COL={"Laufen":"#ff7a3d","Trailrun":"#ff9a5c","Laufen (indoor)":"#ff9a5c","Radfahren":"#0099ff","Radfahren (indoor)":"#4db8ff","Mountainbike":"#0077cc","Krafttraining":"#ff5577","Gehen":"#22c55e","Wandern":"#ffc53d","Schwimmen":"#2dd4bf","Freiwasser":"#2dd4bf","Bahnschwimmen":"#2dd4bf","Training":"#d9d9d9","Cardio":"#d9d9d9","Yoga":"#b8e986","HIIT":"#ff3d8b","Aktivität (Whoop)":"#999999","Automatisch erkannt":"#5c5c5c"};
 const EXTRA_COL=["#f5a3c7","#9be7ff","#c0f2a0","#ffd6a5","#cdb4ff","#a3a3a3"];
 const sportCol=(s,i)=>SPORT_COL[s]||EXTRA_COL[i%EXTRA_COL.length];
+const spCol=n=>SPORT_COL[n]||EXTRA_COL[[...String(n)].reduce((a,c)=>a+c.charCodeAt(0),0)%EXTRA_COL.length];
 const weekStart=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getTime()};
 const isoWeek=t=>{const d=new Date(t);d.setHours(0,0,0,0);d.setDate(d.getDate()+3-((d.getDay()+6)%7));const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/D-3+((w1.getDay()+6)%7))/7)};
 async function trainingUnits(days){const t0=midnight(Date.now()),from=t0-(days-1)*D,u=[];
-  SESSIONS.filter(s=>!s.mergedInto&&s.start>=from).forEach(s=>u.push({start:s.start,dur:s.dur,sport:s.src==="garmin"?(s.sport||"Sport"):"Aktivität (Whoop)",avg:s.avg,dist:s.dist||0}));
+  SESSIONS.filter(s=>!s.mergedInto&&s.start>=from).forEach(s=>u.push({start:s.start,dur:s.dur,sport:s.sport||(s.src==="garmin"?"Sport":"Aktivität (Whoop)"),avg:s.avg,dist:s.dist||0}));
   for(let i=0;i<days;i++){const d=await computeDay(t0-i*D);d.auto.forEach(a=>u.push({start:a.start,dur:(a.end-a.start)/1000,sport:"Automatisch erkannt",avg:a.avg,dist:0}))}
   return u.sort((a,b)=>a.start-b.start)}
 $("thRange").onclick=e=>{const b=e.target.closest("button");if(!b)return;THR=+b.dataset.r;$("thRange").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderTrainingHistory()};
