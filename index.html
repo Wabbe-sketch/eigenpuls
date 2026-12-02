@@ -385,7 +385,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <div class="card"><p class="lbl">Ruhepuls</p><div class="mid"><span class="num" id="hRhr">–</span><span class="unit">bpm</span></div><div class="sub" id="hRhrSub">&nbsp;</div></div>
     <button class="card kcalbtn" id="stressCard" aria-label="Stress der letzten 24 Stunden öffnen"><p class="lbl">Stress</p><div class="mid"><span class="num" id="hStress">–</span><span class="unit">von 3</span></div>
       <div class="smeter" id="hStressMeter" aria-hidden="true"><i></i><i></i><i></i></div><div class="sub" id="hStressSub">&nbsp;</div></button>
-    <button class="card kcalbtn" id="kcalCard" aria-label="Kalorien-Details öffnen"><p class="lbl">Kalorien</p><div class="mid"><span class="num" id="hKcal">–</span><span class="unit">kcal</span></div><div class="sub">gesamt · Details ›</div></button>
+    <button class="card kcalbtn" id="kcalCard" aria-label="Kalorien-Details öffnen"><p class="lbl">Kalorien</p><div class="mid"><span class="num" id="hKcal">–</span><span class="unit">kcal</span></div><div class="sub" id="hKcalSub">gesamt · Details ›</div></button>
   </div>
   <div class="card"><h2>Aktivitäten</h2><ul class="list" id="hActs"></ul>
     <div class="row" style="margin-top:12px"><a class="btn blue" href="#training">Aktivität starten</a><a class="btn ghost" href="#check">HRV-Check</a></div></div>
@@ -1136,7 +1136,16 @@ var EP = (function(){
   /* Kalorien: Mifflin-St-Jeor-Grundumsatz + Keytel-Formel für aktive Minuten */
   function bmr(p){return p.sex==="f"?10*p.kg+6.25*p.cm-5*p.age-161:10*p.kg+6.25*p.cm-5*p.age+5}
   /* Keytel gilt für Belastungs-HF: unter 80 bpm nichts, 80–95 bpm schrittweise eingeblendet */
-  function activeKcal(hr,p){var w=Math.max(0,Math.min(1,(hr-80)/15));if(!w)return 0;var k=p.sex==="f"?(-20.4022+0.4472*hr-0.1263*p.kg+0.074*p.age)/4.184:(-55.0969+0.6309*hr+0.1988*p.kg+0.2017*p.age)/4.184;return w*Math.max(0,k-bmr(p)/1440)}
+  /* Aktive Kalorien je Minute (über dem Grundumsatz):
+     1) Herzfrequenz – FLEX-HR-Prinzip (Spurr 1988; Ceesay 1989): unterhalb der FLEX-Schwelle (Ruhe, Sitzen, Stehen) ist die HF kein
+        verlässliches Maß, dort zählt nur der Grundumsatz. Darüber Keytel 2005 (HF, Gewicht, Alter, Geschlecht; Brutto-kJ) minus Grundumsatz.
+        FLEX ≈ Ruhepuls + 20 % der HF-Reserve, über 10 bpm eingeblendet.
+     2) Schritte – ACSM-Gehgleichung: netto 0,1 ml O2/kg/min je m/min, Schrittlänge 0,415 × Körpergröße, 5 kcal je Liter O2.
+     Pro Minute zählt der höhere der beiden Werte (beides misst dieselbe Bewegung, also nicht addieren). */
+  function activeKcal(hr,p,rest,max,steps){var r=rest||60,mx=max||190,flex=r+0.2*(mx-r),hk=0;
+    if(hr>0){var w=Math.max(0,Math.min(1,(hr-flex)/10));if(w){var k=p.sex==="f"?(-20.4022+0.4472*hr-0.1263*p.kg+0.074*p.age)/4.184:(-55.0969+0.6309*hr+0.1988*p.kg+0.2017*p.age)/4.184;hk=w*Math.max(0,k-bmr(p)/1440)}}
+    var sk=0;if(steps>0){var cad=Math.min(steps,200),v=cad*0.415*p.cm/100,run=cad>=140;sk=(run?0.2:0.1)*v*p.kg/1000*5}
+    return Math.max(hk,sk)}
   /* Schlafbedarf: Grundbedarf + Strain des Vortags + gewichtete Schlafschuld der letzten 7 Nächte (÷3, max. +60 Min.) – gleiche Regel wie der Schlafplan */
   /* Schlafqualität 0–100 aus allen Werten der Nacht. Teil-Scores 0–100, gewichtet; fehlt ein Teil, werden die übrigen neu gewichtet.
      Grenzwerte: NSF Sleep Quality Recommendations (Ohayon 2017: Effizienz ≥ 85 %, Wachzeit nach Einschlafen ≤ 20 Min., ≤ 1 Aufwachen > 5 Min.),
@@ -1410,12 +1419,8 @@ async function computeDay(d0,deep){
   if(DAYCACHE.has(key)&&!deep&&d0+D<now-H)return DAYCACHE.get(key);
   const mins=await DB.range("minutes",d0-D,d0+D);
   const dayMins=mins.filter(m=>m.t>=d0),prevMins=mins.filter(m=>m.t<d0);
-  const p=prof(),rest=restHr(),mx=maxHr();
-  let trimp=0,act=0,zones=[0,0,0,0,0,0],maxH=0;
-  dayMins.forEach(m=>{trimp+=EP.trimpStep(m.hr,60,rest,mx,S.sex);act+=EP.activeKcal(m.hr,p);zones[EP.zoneHRR(m.hr,rest,mx)]+=60;maxH=Math.max(maxH,m.hr)});
-  const elapsed=Math.min(1,Math.max(0,(now-d0)/D));const kcalPas=Math.round(EP.bmr(p)*elapsed),kcalAct=Math.round(act),kcal=dayMins.length?kcalPas+kcalAct:null;
+  const p=prof(),mx=maxHr();let rest=restHr();
   let prevT=0;prevMins.forEach(m=>prevT+=EP.trimpStep(m.hr,60,rest,mx,S.sex));
-  const st=EP.strain(trimp);
   /* Schlaf der Nacht, die an diesem Tag endet (Fenster 18:00 Vortag – 14:00) */
   let sl=SLEEPS[key];
   if(!sl||(!sl.manual&&(!sl.final||sl.v!==4))){
@@ -1424,6 +1429,11 @@ async function computeDay(d0,deep){
     if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:4,manual:false},mins,EP.strain(prevT),now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null;
   }
+  /* Tageswerte erst nach der Schlaf-Erkennung – sie kann den Ruhepuls (und damit Strain und Kalorien) aktualisieren */
+  rest=restHr();let trimp=0,act=0,zones=[0,0,0,0,0,0],maxH=0;
+  dayMins.forEach(m=>{trimp+=EP.trimpStep(m.hr,60,rest,mx,S.sex);act+=EP.activeKcal(m.hr,p,rest,mx,m.steps);zones[EP.zoneHRR(m.hr,rest,mx)]+=60;maxH=Math.max(maxH,m.hr)});
+  const elapsed=Math.min(1,Math.max(0,(now-d0)/D));const kcalPas=Math.round(EP.bmr(p)*elapsed),kcalAct=Math.round(act),kcal=dayMins.length?kcalPas+kcalAct:null;
+  const st=EP.strain(trimp);
   /* Recovery: Nacht bevorzugt, sonst HRV-Check des Tages */
   let rec=null,recSrc=null,hrv=null,rhr=null;
   if(sl&&sl.hrv){rec=sl.score;recSrc="Nacht";hrv=sl.hrv;rhr=sl.rhr}
@@ -1504,7 +1514,7 @@ async function renderHome(){paintBattery();renderStressCard();renderPlan();rende
   $("hHrv").textContent=d.hrv!=null?Math.round(d.hrv):"–";$("hHrvSub").textContent=d.recSrc?"aus "+d.recSrc:" ";
   hrvSeries(DAY,60).then(ser=>{const tr=EP.hrvTrend(ser);if(tr&&tr.ready)$("hHrvSub").textContent="Trend: "+TREND_TXT[tr.status][0]});
   $("hRhr").textContent=d.rhr!=null?Math.round(d.rhr):"–";$("hRhrSub").textContent=sl&&sl.baseRhr&&d.recSrc==="Nacht"?(d.rhr<=sl.baseRhr?"▼ ":"▲ ")+dec(Math.abs(d.rhr-sl.baseRhr))+" zur Baseline":" ";
-  $("hKcal").textContent=d.kcal!=null?d.kcal.toLocaleString("de-DE"):"–";
+  $("hKcal").textContent=d.kcal!=null?d.kcal.toLocaleString("de-DE"):"–";$("hKcalSub").textContent=d.kcal!=null?d.kcalPas.toLocaleString("de-DE")+" passiv · "+d.kcalAct.toLocaleString("de-DE")+" aktiv ›":"gesamt · Details ›";
   const acts=[];if(sl)acts.push('<li><span>Schlaf<div class="meta num">'+fmtTime(sl.start)+" – "+fmtTime(sl.end)+'</div></span><span class="num" style="color:var(--sleep);font-size:20px">'+fmtHM(sl.asleepMin)+'</span></li>');
   d.auto.forEach(a=>acts.push('<li><span>Aktivität <span class="mute small">· automatisch erkannt, unter „Aktivität“ zuordnen</span><div class="meta num">'+fmtTime(a.start)+" – "+fmtTime(a.end)+" · Ø "+a.avg+' bpm</div></span><span class="num" style="color:var(--strain);font-size:20px">'+fmtDur((a.end-a.start)/1000)+'</span></li>'));
   d.ses.forEach(s=>acts.push('<li><span>'+esc(s.sport||"Aktivität")+'<div class="meta num">'+fmtTime(s.start)+" – "+fmtTime(s.end||s.start+s.dur*1000)+" · "+Math.round(s.dur/60)+" Min."+(s.avg?" · Ø "+s.avg+" bpm":"")+'</div></span><span class="num" style="color:var(--strain);font-size:20px">'+(s.pending?"…":dec(EP.strain(s.trimp||0)))+'</span></li>'));
@@ -1540,10 +1550,12 @@ $("kcalCard").onclick=async()=>{const d=await computeDay(DAY),today=DAY===midnig
   const tot=d.kcal,pa=d.kcalPas,ac=d.kcalAct,f=v=>v.toLocaleString("de-DE"),p=prof();
   sheet("Kalorien – "+dayLabel(DAY),
     '<div class="kbar" role="img" aria-label="Passiv '+f(pa)+' kcal, aktiv '+f(ac)+' kcal"><i style="width:'+(pa/tot*100).toFixed(1)+'%;background:#999999"></i><i style="width:'+(ac/tot*100).toFixed(1)+'%;background:var(--coral)"></i></div>'+
-    stat("Aktiv verbrannt",f(ac)+' <span class="unit">kcal</span>',"Bewegung und Training (Herzfrequenz über Ruheniveau)","")+
+    stat("Aktiv verbrannt",f(ac)+' <span class="unit">kcal</span>',"Bewegung und Training – zusätzlich zum Grundumsatz","")+
     stat("Passiv verbrannt",f(pa)+' <span class="unit">kcal</span>',"Grundumsatz"+(today?" bis jetzt ("+Math.round(d.elapsed*100)+" % des Tages)":" für den ganzen Tag"))+
     stat("Gesamt",'<span style="color:var(--ink)">'+f(tot)+'</span> <span class="unit">kcal</span>',today?"Stand "+fmtTime(Date.now()):"")+
-    '<p class="mute small" style="margin-top:14px">Schätzung: Grundumsatz nach Mifflin-St-Jeor ('+f(Math.round(EP.bmr(p)))+' kcal/Tag bei '+dec(p.kg)+' kg, '+p.cm+' cm, '+p.age+' Jahren), aktive Kalorien nach der Keytel-Formel aus deiner Herzfrequenz.</p>')};
+    (today?stat("Hochrechnung Tag",f(Math.round(EP.bmr(p)+ac))+' <span class="unit">kcal</span>',"voller Grundumsatz + bisher aktiv – ohne weitere Bewegung heute",""):"")+
+    '<p class="mute small" style="margin-top:14px"><b>Passiv</b> = Grundumsatz nach Mifflin-St-Jeor ('+f(Math.round(EP.bmr(p)))+' kcal/Tag bei '+dec(p.kg)+' kg, '+p.cm+' cm, '+p.age+' Jahren, '+(p.sex==="f"?"weiblich":"männlich")+'), anteilig für die vergangene Zeit des Tages. In Studien trifft diese Formel bei Normal- und Übergewicht am häufigsten auf ± 10 % genau.</p>'+
+    '<p class="mute small"><b>Aktiv</b> = Energie über dem Grundumsatz, Minute für Minute: ab deiner Bewegungs-Schwelle (Ruhepuls '+restHr()+' + 20 % der HF-Reserve ≈ '+Math.round(restHr()+0.2*(maxHr()-restHr()))+' bpm) aus der Herzfrequenz nach Keytel 2005, beim Gehen alternativ aus den Schritten (ACSM-Gehgleichung) – je Minute der höhere Wert. Unter der Schwelle zählt nur der Grundumsatz, weil Puls dort durch Kaffee, Stress oder Haltung schwankt, ohne dass du mehr verbrennst.</p>')};
 
 /* ---------- Schlaf ---------- */
 const toLocalInput=ts=>{const d=new Date(ts-new Date(ts).getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
@@ -2120,7 +2132,7 @@ const SP_HINT={e:"Strain aus deiner Herzfrequenz, Zonen nach Herzfrequenzreserve
  w:"Unter Wasser reißt Bluetooth ab. Starte, leg das Handy an den Beckenrand und beende danach – Eigenpuls holt die Herzfrequenz beim nächsten Aktualisieren vom Strap."};
 const SES={on:false,t0:0,last:0,trimp:0,sum:0,n:0,max:0,min:0,kcal:0,zones:[0,0,0,0,0,0],timer:null,sport:SP.other,sets:0,dist:0,gw:null,gp:null,acc:null,day0:0,tgt:null,elapsed(){return(Date.now()-this.t0)/1000},
   onHr(hr,now){if(!this.on)return;const dt=this.last?Math.min(5,(now-this.last)/1000):1;this.last=now;const rest=restHr(),mx=maxHr(),p=prof();this.trimp+=EP.trimpStep(hr,dt,rest,mx,S.sex);this.sum+=hr;this.n++;this.max=Math.max(this.max,hr);this.min=this.min?Math.min(this.min,hr):hr;
-    this.kcal+=(EP.activeKcal(hr,p)+EP.bmr(p)/1440)*dt/60;this.zones[EP.zoneHRR(hr,rest,mx)]+=dt}};
+    this.kcal+=(EP.activeKcal(hr,p,rest,mx)+EP.bmr(p)/1440)*dt/60;this.zones[EP.zoneHRR(hr,rest,mx)]+=dt}};
 const recentSports=()=>{const seen=[];SESSIONS.slice().sort((a,b)=>b.start-a.start).forEach(s=>{if(s.sportKey&&SP[s.sportKey]&&!seen.includes(s.sportKey))seen.push(s.sportKey)});return seen.slice(0,4)};
 function sportGrid(keys){return '<div class="spg">'+keys.map(k=>'<button class="spb" data-sp="'+k+'"><i style="background:'+spCol(SP[k].name)+'"></i>'+esc(SP[k].name)+'</button>').join("")+'</div>'}
 function sportCatalog(){const grp=[...new Set(SPORTS.map(x=>x[2]))],rec=recentSports();
@@ -2147,7 +2159,7 @@ async function sportSetup(key){const sp=SP[key]||SP.other,t=await todayTarget();
 /* Kennzahlen einer Zeitspanne aus den gespeicherten Strap-Minuten (für Nachtragen, Zuordnen, Schwimmen) */
 async function statsFromMins(a,b){const mm=(await DB.range("minutes",Math.floor(a/60e3)*60e3,b)).filter(m=>m.hr>0);if(mm.length<Math.max(3,(b-a)/60e3*0.3))return null;
   const rest=restHr(),mx=maxHr(),p=prof();let tr=0,kc=0,sum=0,max=0;const z=[0,0,0,0,0,0];
-  mm.forEach(m=>{tr+=EP.trimpStep(m.hr,60,rest,mx,S.sex);kc+=EP.activeKcal(m.hr,p)+EP.bmr(p)/1440;sum+=m.hr;max=Math.max(max,m.hr);z[EP.zoneHRR(m.hr,rest,mx)]+=60});
+  mm.forEach(m=>{tr+=EP.trimpStep(m.hr,60,rest,mx,S.sex);kc+=EP.activeKcal(m.hr,p,rest,mx,m.steps)+EP.bmr(p)/1440;sum+=m.hr;max=Math.max(max,m.hr);z[EP.zoneHRR(m.hr,rest,mx)]+=60});
   return {avg:Math.round(sum/mm.length),max,trimp:+tr.toFixed(1),zones:z,kcal:Math.round(kc)}}
 function startSession(sp,gps,t){Object.assign(SES,{on:true,t0:Date.now(),last:0,trimp:0,sum:0,n:0,max:0,min:0,kcal:0,zones:[0,0,0,0,0,0],sport:sp,sets:0,dist:0,gp:null,acc:null,day0:t?t.trimp:0,tgt:t?t.tg:null});
   $("sSport").textContent=sp.name;$("sGps").classList.toggle("hide",!gps);$("sSets").classList.toggle("hide",sp.k!=="s");$("sHint").textContent=SP_HINT[sp.k];$("sHint").classList.toggle("hide",sp.k!=="w"&&sp.k!=="s");
@@ -2254,7 +2266,7 @@ function openSavedCmp(s){const g=new Map(s.gMins.map(x=>[x.t,x.hr])),wm=new Map(
   CMP={w:{sport:s.sport,start:s.start,end:s.end,dist:s.dist,kcal:s.kcalG,avgHr:s.gAvg,maxHr:s.gMax,fmt:s.fmt,records:[]},from:Math.floor(s.start/60e3)*60e3,to:Math.ceil(s.end/60e3)*60e3,g,wm,unit:s.unit||null,mode:s.cmp.mode,saved:s};
   $("cmpMode").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===CMP.mode));location.hash="#abgleich";if(location.hash==="#abgleich")renderCmp()}
 function sessStats(mins){const hr=mins.map(m=>m.hr);let tr=0,zones=[0,0,0,0,0,0];mins.forEach(m=>{tr+=EP.trimpStep(m.hr,60,restHr(),maxHr(),S.sex);zones[EP.zoneHRR(m.hr,restHr(),maxHr())]+=60});
-  return {avg:hr.length?Math.round(EP.mean(hr)):null,max:hr.length?Math.max(...hr):null,trimp:tr,strain:EP.strain(tr),zones,kcal:Math.round(mins.reduce((a,m)=>a+EP.activeKcal(m.hr,prof())+EP.bmr(prof())/1440,0))}}
+  return {avg:hr.length?Math.round(EP.mean(hr)):null,max:hr.length?Math.max(...hr):null,trimp:tr,strain:EP.strain(tr),zones,kcal:Math.round(mins.reduce((a,m)=>a+EP.activeKcal(m.hr,prof(),restHr(),maxHr(),m.steps)+EP.bmr(prof())/1440,0))}}
 function renderCmp(){if(!CMP){location.hash="#training";return}const c=CMP,w=c.w;
   $("cmpTitle").textContent=w.sport||"Abgleich";$("cmpSub").textContent=fmtDate(w.start,{weekday:"long",day:"numeric",month:"long"})+" · "+fmtTime(w.start)+"–"+fmtTime(w.end)+(c.saved?" · übernommen":"");
   evalCmp(c);const cmp=c.cmp,mg=c.merged,ks=c.ks,gs=c.gs,ws=c.ws;
