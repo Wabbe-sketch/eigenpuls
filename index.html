@@ -538,7 +538,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px"><h2 style="margin:0">Deine Aktivitäten</h2><button class="chip" id="sesAdd">+ Nachtragen</button></div>
       <div class="seg" id="sesTabs" role="group" aria-label="Zeitraum" style="margin:0 0 6px"><button data-t="today" aria-pressed="true">Heute</button><button data-t="all">Alle</button></div>
       <ul class="list" id="sesList"></ul></div>
-    <div class="card"><h2>Sportarten</h2><p class="sub" style="margin:0 0 10px">Tippe eine Sportart an, um sie zu starten oder nachzutragen.</p><div id="sportCat"></div></div>
+
     <div class="card hide" id="gManual" aria-hidden="true"><button class="info" data-info="garmin" aria-label="Garmin-Abgleich erklärt">i</button><h2>Garmin-Abgleich</h2>
       <p class="sub" style="margin:0 0 12px">Importiere deine Garmin-Einheit. Eigenpuls vergleicht sie mit dem, was der Whoop in der gleichen Zeit gemessen hat, und übernimmt eine korrigierte Einheit.</p>
       <label class="btn wide ghost" for="gFile" style="cursor:pointer">Garmin-Einheit importieren</label><input type="file" id="gFile" accept=".fit,.tcx,.gpx,.zip,application/zip,application/octet-stream" class="hide">
@@ -1909,7 +1909,12 @@ function attachHover(fig){if(fig._hov)return;fig._hov=true;fig.tabIndex=0;
   fig.addEventListener("pointerdown",e=>{clearTimeout(hideT);at(e)});
   fig.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"||e.buttons||e.pressure>0)at(e)});
   fig.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")hide()});
-  ["pointerup","pointercancel"].forEach(ev=>fig.addEventListener(ev,e=>{if(e.pointerType!=="mouse"){clearTimeout(hideT);hideT=setTimeout(hide,2500)}}));
+  /* Finger losgelassen → Detailfenster kurz stehen lassen, dann ausblenden (iOS meldet das Loslassen je nach Lage als pointerup, pointercancel oder nur touchend) */
+  const release=()=>{if(!active)return;clearTimeout(hideT);hideT=setTimeout(hide,700)};
+  ["pointerup","pointercancel"].forEach(ev=>fig.addEventListener(ev,e=>{if(e.pointerType!=="mouse")release()}));
+  ["touchend","touchcancel"].forEach(ev=>fig.addEventListener(ev,release,{passive:true}));
+  ["pointerup","touchend"].forEach(ev=>document.addEventListener(ev,e=>{if(active&&!fig.contains(e.target))release()},{passive:true}));
+  window.addEventListener("scroll",()=>{if(active)hide()},{passive:true});
   fig.addEventListener("keydown",e=>{const P=fig._pts||[];if(!P.length)return;if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();showIdx(idx<0?(e.key==="ArrowLeft"?P.length-1:0):idx+(e.key==="ArrowLeft"?-1:1))}else if(e.key==="Escape")hide()});
   fig.addEventListener("blur",hide);
   fig._refresh=()=>{if(!active)return;if(lastX!=null&&document.activeElement!==fig)showIdx(nearest(lastX));else showIdx(idx)}}
@@ -1968,7 +1973,11 @@ new ResizeObserver(()=>drawLive()).observe($("liveFig"));
 /* ---------- Strap-Sync (Historie) ---------- */
 const SY={on:false,first:0,last:0,recs:0,bad:0,layout:null,buf:new Map(),timer:null,batches:0,motion:0,est:null};
 const newEst=()=>new EP.StepEstimator({cadence:+S.cad||105,thr:+S.thr||0.06});
-function syncUi(txt,pct){$("syncBox").classList.toggle("on",SY.on||!!txt);$("syncTxt").textContent=txt||"";$("syncPct").textContent=pct!=null?pct+" %":"";$("syncBar").style.width=(pct||0)+"%"}
+/* Ladeanzeige: während des Ladens nur ein gleichbleibender Text und eine Prozentzahl, die nie zurückspringt */
+function syncUi(txt,pct){const box=$("syncBox");
+  if(SY.on&&txt){const p=Math.max(SY.pctShown||0,pct||0);SY.pctShown=p;box.classList.add("on");$("syncTxt").textContent="Daten vom Strap werden geladen";$("syncPct").textContent=p+" %";$("syncBar").style.width=p+"%";return}
+  if(!txt){SY.pctShown=0;box.classList.remove("on");return}
+  box.classList.add("on");$("syncTxt").textContent=txt;$("syncPct").textContent="";$("syncBar").style.width="0%"}
 function onHistRecord(r){const t=Math.floor(r.ts*1000/60e3)*60e3;let b=SY.buf.get(t);if(!b){b={sum:0,n:0,rr:[],mot:false,steps:0};SY.buf.set(t,b)}b.sum+=r.hr;b.n++;if(r.rr.length){if(b.rr.length&&(r.ts-(b.lt||0)>1||r.rrDrop))b.rr.push(0);b.rr.push(...r.rr);b.lt=r.ts}else if(b.rr.length&&r.hr>0&&r.ts-(b.lt||0)>2){b.rr.push(0);b.lt=r.ts}
   if(r.motion){b.mot=true;SY.motion++;
     /* Bewegungsmaß je Minute (Summe der Lageänderung, in milli-g) – Grundlage für künftige Schlaf/Wach-Erkennung wie bei Aktigraphie */
@@ -1993,7 +2002,7 @@ async function afterSync(){SY.lastRecs=SY.recs;await DB.put("meta",{k:"lastSync"
   const fromKey=EP.dayKey((SY.first||Date.now())-D);for(const s of Object.values(SLEEPS)){if(!s.manual&&s.id>=fromKey)await DB.del("sleeps",s.id)}await reload();await backfill();
   toast("Aktualisiert");const t=(location.hash||"#heute").slice(1);if(["heute","schlaf","recovery","strain","verlauf","training","stress",""].includes(t))route()}
 async function startSync(){if(!(BLE.decoder instanceof WhoopDecoder)){toast("Laden geht nur mit dem WHOOP-Decoder");return}
-  Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),lastRecs:0});SY.buf.clear();syncUi("Frage gespeicherte Daten ab …",0);
+  Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),lastRecs:0,pctShown:0});SY.buf.clear();syncUi("Frage gespeicherte Daten ab …",0);
   try{await BLE.decoder.send(EP.CMD.SEND_HISTORICAL_DATA,[0])}catch(e){log("!","Sync-Start: "+e.message)}armSyncTimeout()}
 $("syncBtn").onclick=startSync;
 
@@ -2029,7 +2038,7 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
     await this.postSub();
     setTimeout(()=>pushStrapAlarm(),1500)}
   onMeta(f){const m=EP.parseMeta(f.frame);log("·","Metadaten "+(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][m.kind]||m.kind)+(m.trim!=null?" trim="+m.trim:""),f.frame);
-    if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst()});SY.buf.clear()}syncUi("Lade gespeicherte Daten …",0);armSyncTimeout()}
+    if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),pctShown:0});SY.buf.clear()}syncUi("Lade",0);armSyncTimeout()}
     else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
     else if(m.kind===3){this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
   async setAlarm(unix){return this.sendRaw(EP.buildAlarm(this.seq++,unix),"WECKER "+new Date(unix*1000).toISOString())}
@@ -2150,8 +2159,7 @@ const recentSports=()=>{const seen=[];SESSIONS.slice().sort((a,b)=>b.start-a.sta
 function sportGrid(keys){return '<div class="spg">'+keys.map(k=>'<button class="spb" data-sp="'+k+'"><i style="background:'+spCol(SP[k].name)+'"></i>'+esc(SP[k].name)+'</button>').join("")+'</div>'}
 function sportCatalog(){const grp=[...new Set(SPORTS.map(x=>x[2]))],rec=recentSports();
   return (rec.length?'<p class="lbl" style="margin:4px 0 6px">Zuletzt</p>'+sportGrid(rec):'')+grp.map(g=>'<p class="lbl" style="margin:12px 0 6px">'+esc(g)+'</p>'+sportGrid(SPORTS.filter(x=>x[2]===g).map(x=>x[0]))).join("")}
-function renderSportCat(){$("sportCat").innerHTML=sportCatalog()}
-$("sportCat").addEventListener("click",e=>{const b=e.target.closest("[data-sp]");if(b)sportSetup(b.dataset.sp)});
+function renderSportCat(){}
 function pickSport(cb,title){sheet(title||"Aktivität wählen",'<input type="search" id="spQ" placeholder="Sportart suchen" class="spq" autocomplete="off"><div id="spList">'+sportCatalog()+'</div>');
   const box=$("sheetB");box.querySelector("#spQ").oninput=e=>{const q=e.target.value.trim().toLowerCase();box.querySelector("#spList").innerHTML=q?sportGrid(SPORTS.filter(x=>x[1].toLowerCase().includes(q)).map(x=>x[0])):sportCatalog()};
   box.querySelector("#spList").onclick=e=>{const b=e.target.closest("[data-sp]");if(b)cb(b.dataset.sp)}}
@@ -2559,13 +2567,22 @@ function stressChart(fig,r){const svg=fig.querySelector("svg"),W=fig.clientWidth
   [0,1,2,3].forEach(v=>s+='<line x1="'+pad.l+'" x2="'+(W-pad.r)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="#262626"/><text x="'+(pad.l-6)+'" y="'+(Y(v)+4)+'" fill="#999999" font-size="10" text-anchor="end">'+v+'</text>');
   Object.values(SLEEPS).forEach(sl=>{const a=Math.max(sl.start,r.start),b=Math.min(sl.end,r.end);if(b>a)s+='<rect x="'+X(a)+'" y="'+pad.t+'" width="'+(X(b)-X(a))+'" height="'+ih+'" fill="#179b6e" opacity=".10"/><text x="'+(X(a)+4)+'" y="'+(pad.t+11)+'" fill="#179b6e" font-size="10">Schlaf</text>'});
   const h0=new Date(r.start);h0.setMinutes(0,0,0);for(let t=h0.getTime()+3600e3;t<=r.end;t+=3600e3){const h=new Date(t).getHours();if(h%(W<520?6:3)===0)s+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+pad.t+'" y2="'+(pad.t+ih)+'" stroke="#1d1d1d"/><text x="'+X(t)+'" y="'+(Hh-6)+'" fill="#999999" font-size="10" text-anchor="middle">'+String(h).padStart(2,"0")+':00</text>'}
-  r.pts.forEach(p=>{if(p.act)s+='<line x1="'+X(p.t)+'" x2="'+X(p.t)+'" y1="'+(pad.t+ih-5)+'" y2="'+(pad.t+ih)+'" stroke="#777" stroke-width="1.5"/>'});
-  let seg=[],last=null;const segs=[];r.pts.forEach(p=>{if(p.v==null||(last!=null&&p.t-last>10*60e3)){if(seg.length)segs.push(seg);seg=[]}if(p.v!=null){seg.push(p);last=p.t}});if(seg.length)segs.push(seg);
-  segs.forEach(sg=>{for(let i=1;i<sg.length;i++){const a=sg[i-1],b=sg[i];s+='<line x1="'+X(a.t).toFixed(1)+'" y1="'+Y(a.v).toFixed(1)+'" x2="'+X(b.t).toFixed(1)+'" y2="'+Y(b.v).toFixed(1)+'" stroke="'+ST_COL((a.v+b.v)/2)+'" stroke-width="2" stroke-linecap="round"/>'}
-    if(sg.length===1)s+='<circle cx="'+X(sg[0].t)+'" cy="'+Y(sg[0].v)+'" r="2" fill="'+ST_COL(sg[0].v)+'"/>'});
+
+  /* gleichmäßige Kurve: 10-Minuten-Mittel, Lücken bis 30 Min. überbrückt, leicht geglättet */
+  const BK=10*60e3,nB=Math.ceil((r.end-r.start)/BK),bk=[];for(let i=0;i<nB;i++)bk.push({t:r.start+i*BK+BK/2,s:0,n:0,act:0,all:0,sleep:0});
+  r.pts.forEach(p=>{const i=Math.floor((p.t-r.start)/BK);if(i<0||i>=nB)return;const q=bk[i];q.all++;if(p.act)q.act++;if(p.sleep)q.sleep++;if(p.v!=null){q.s+=p.v;q.n++}});
+  let vals=bk.map(q=>q.n>=3?q.s/q.n:null);
+  for(let i=0;i<nB;i++){if(vals[i]!=null)continue;let j=i;while(j<nB&&vals[j]==null)j++;if(i>0&&j<nB&&j-i<=3&&vals[i-1]!=null){for(let k=i;k<j;k++){vals[k]=vals[i-1]+(vals[j]-vals[i-1])*(k-i+1)/(j-i+1);bk[k].est=true}}i=j}
+  const sm=vals.map((v,i)=>{if(v==null)return null;let a2=0,c2=0;for(let k=i-1;k<=i+1;k++)if(vals[k]!=null){a2+=vals[k]*(k===i?2:1);c2+=k===i?2:1}return a2/c2});
+  const segs=[];let seg=[];sm.forEach((v,i)=>{if(v==null){if(seg.length)segs.push(seg);seg=[]}else seg.push({t:bk[i].t,v})});if(seg.length)segs.push(seg);
+  bk.forEach(q=>{if(q.all&&q.act>q.all/2)s+='<rect x="'+(X(q.t-BK/2)).toFixed(1)+'" y="'+(pad.t+ih-4)+'" width="'+Math.max(1,X(q.t+BK/2)-X(q.t-BK/2)-1).toFixed(1)+'" height="4" fill="#777"/>'});
+  segs.forEach(sg=>{if(sg.length>1){let d="M"+X(sg[0].t).toFixed(1)+" "+Y(sg[0].v).toFixed(1);for(let i=1;i<sg.length;i++){const a=sg[i-1],b=sg[i],mx=(X(a.t)+X(b.t))/2;d+=" C"+mx.toFixed(1)+" "+Y(a.v).toFixed(1)+" "+mx.toFixed(1)+" "+Y(b.v).toFixed(1)+" "+X(b.t).toFixed(1)+" "+Y(b.v).toFixed(1)}
+      s+='<path d="'+d+' L'+X(sg[sg.length-1].t).toFixed(1)+' '+Y(0)+' L'+X(sg[0].t).toFixed(1)+' '+Y(0)+'Z" fill="url(#stg)" opacity=".35"/><path d="'+d+'" fill="none" stroke="url(#stg)" stroke-width="2.5" stroke-linecap="round"/>'}
+    else s+='<circle cx="'+X(sg[0].t)+'" cy="'+Y(sg[0].v)+'" r="2.5" fill="'+ST_COL(sg[0].v)+'"/>'});
+  s='<defs><linearGradient id="stg" gradientUnits="userSpaceOnUse" x1="0" y1="'+Y(0)+'" x2="0" y2="'+Y(3)+'"><stop offset="0" stop-color="#0099ff"/><stop offset=".33" stop-color="#0099ff"/><stop offset=".5" stop-color="#ffc53d"/><stop offset=".67" stop-color="#ffc53d"/><stop offset=".85" stop-color="#ff5577"/><stop offset="1" stop-color="#ff5577"/></linearGradient></defs>'+s;
   if(!r.valid)s+='<text x="'+(pad.l+iw/2)+'" y="'+(pad.t+ih/2)+'" fill="#999999" font-size="13" text-anchor="middle">'+(r.base?"Keine bewertbaren Minuten in den letzten 24 h":"Basis wird aufgebaut – lade Daten vom Strap")+'</text>';
   svg.innerHTML=s;
-  const P=[];r.pts.forEach((p,i)=>{if(i%3&&i!==r.pts.length-1)return;P.push({px:X(p.t),py:p.v!=null?Y(p.v):pad.t+ih-2,t:fmtTime(p.t)+(p.sleep?" · Schlaf":""),v:p.v!=null?stressFmt(p.v)+" · "+EP.stressLevel(p.v):p.act?"Bewegung – nicht bewertet":"kein Wert",c:ST_COL(p.v)})});
+  const P=[];bk.forEach((q,i)=>{if(!q.all&&sm[i]==null)return;const v=sm[i];P.push({px:X(q.t),py:v!=null?Y(v):pad.t+ih-2,t:fmtTime(q.t-BK/2)+"–"+fmtTime(q.t+BK/2)+(q.sleep>q.all/2?" · Schlaf":""),v:v!=null?stressFmt(v)+" · "+EP.stressLevel(v)+(q.est?" (überbrückt)":""):q.act>q.all/2?"Bewegung – nicht bewertet":"kein Wert",c:ST_COL(v)})});
   fig._pts=P;fig._refresh&&fig._refresh()}
 async function renderStress(){const r=await computeStress();$("stNow").textContent=stressFmt(r.now);$("stNow").style.color=ST_COL(r.now);
   $("stLvl").textContent=r.now!=null?EP.stressLevel(r.now):" ";
