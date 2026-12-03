@@ -1424,7 +1424,7 @@ const delta=(v,b,unit,invert,dp)=>{if(v==null||b==null)return "";const d=v-b,goo
 /* ---------- Info ---------- */
 const INFO={
   recovery:["Recovery – so wird gerechnet","<p>Grundlage ist deine <b>Nacht</b>: Aus den R-R-Intervallen der letzten drei Schlafstunden berechnet Eigenpuls die HRV (RMSSD, Median aus 5-Minuten-Fenstern) und den Ruhepuls (10.-Perzentil der Nacht).</p><p>Beides wird mit deiner Baseline der letzten bis zu 14 Nächte verglichen. Gewichtung: 60 % HRV, 25 % Ruhepuls, 15 % Schlafleistung.</p><p>62 % = genau dein Normalwert; jede Standardabweichung verschiebt um 18 Punkte. Grün ab 67 %, gelb 34–66 %, rot darunter. Ohne Nachtdaten nutzt Eigenpuls den Morgen-HRV-Check.</p><p class='mute small'>Eigene Schätzung nach veröffentlichten HRV-Methoden, nicht WHOOPs Formel.</p>"],
-  strain:["Strain 0–21","<p>Strain fasst die Herz-Kreislauf-Belastung des ganzen Tages zusammen – Training und Alltag. Jede Minute zählt nach <b>Banister-TRIMP</b>: Herzfrequenz-Reserve x = (HF − Ruhepuls)/(Max-HF − Ruhepuls), gewichtet mit 0,64·e<sup>1,92·x</sup> (Frauen 0,86·e<sup>1,67·x</sup>). Ruhige Minuten unter 20 % der Herzfrequenz-Reserve (Sitzen, Stehen) zählen nicht, zwischen 20 und 35 % wird schrittweise eingeblendet.</p><p>Die Tages-TRIMP wird logarithmisch auf 0–21 abgebildet: Strain = 21 × (1 − e<sup>−TRIMP/110</sup>). Hohe Werte sind deshalb immer schwerer zu erreichen.</p><p>Leicht 0–9 · Moderat 10–13 · Hoch 14–17 · Maximal 18–21.</p>"],
+  strain:["Strain 0–21","<p>Strain fasst die Herz-Kreislauf-Belastung des ganzen Tages zusammen – Training und Alltag. Ein Tag läuft wie bei WHOOP vom Einschlafen bis zum nächsten Einschlafen (physiologischer Tag); ohne erkannte Nacht gilt Mitternacht. Jede Minute zählt nach <b>Banister-TRIMP</b>: Herzfrequenz-Reserve x = (HF − Ruhepuls)/(Max-HF − Ruhepuls), gewichtet mit 0,64·e<sup>1,92·x</sup> (Frauen 0,86·e<sup>1,67·x</sup>). Ruhige Minuten unter 20 % der Herzfrequenz-Reserve (Sitzen, Stehen) zählen nicht, zwischen 20 und 35 % wird schrittweise eingeblendet.</p><p>Die Tages-TRIMP wird logarithmisch auf 0–21 abgebildet: Strain = 21 × (1 − e<sup>−TRIMP/110</sup>). Hohe Werte sind deshalb immer schwerer zu erreichen.</p><p>Leicht 0–9 · Moderat 10–13 · Hoch 14–17 · Maximal 18–21.</p>"],
   sleep:["Schlafqualität","<p>Die Prozentzahl fasst deine ganze Nacht zusammen. Sechs Teilwerte von 0–100, gewichtet:</p><p><b>Dauer vs. Bedarf</b> 35 % · <b>Effizienz</b> 15 % (Anteil der Bettzeit im Schlaf; gut ab 85 %) · <b>Durchschlafen</b> 15 % (Wachzeit nach dem Einschlafen ≤ 20 Min. und höchstens ein Aufwachen über 5 Min.) · <b>Regelmäßigkeit</b> 15 % (Abweichung der Einschlaf- und Aufwachzeit von den letzten 3 Nächten; gut unter 30 Min.) · <b>Erholsamer Schlaf</b> 10 % (Tief + REM; optimal 40–50 %) · <b>Schlafstress</b> 10 % (Anteil der Schlafzeit mit hohem Stress – Puls und HRV gegen deine Wach-Basis der letzten 14 Tage, wie beim Stress-Monitor; ab ca. 3 Stunden Wachdaten).</p><p>Grenzwerte nach den Schlafqualitäts-Empfehlungen der National Sleep Foundation (Ohayon 2017), dem Sleep-Health-Modell RU-SATED (Buysse 2014) und WHOOP. Die Gewichtung ist eine eigene Festlegung: Dauer und Durchschlafen sind am besten belegt, die Phasen-Schätzung ohne Bewegungssensor am unsichersten und zählt deshalb weniger. Fehlt ein Teil (z. B. Regelmäßigkeit in der ersten Nacht), werden die übrigen neu gewichtet.</p><p>Der <b>Schlafbedarf</b> ist dein Grundbedarf aus den Einstellungen, plus 5 Minuten je Strain-Punkt über 10 am Vortag, plus Schlafschuld der letzten 7 Nächte (gewichtet, auf 3 Nächte verteilt, max. 60 Min.).</p><p>Einschlafen und Aufwachen werden aus dem Herzfrequenzverlauf erkannt: Im Schlaf sinkt die HF deutlich unter dein Wachniveau. Wach-Phasen sind Minuten über dieser Schwelle. Die Schlafphasen werden aus Herzfrequenz und HRV geschätzt.</p><p><b>Empfehlung:</b> Erwachsene sollten regelmäßig mindestens 7 Stunden schlafen (Konsens der American Academy of Sleep Medicine und Sleep Research Society).</p><p><b>Schlafregelmäßigkeit (SRI):</b> Wie wahrscheinlich du 24 Stunden später im selben Zustand bist – schlafend oder wach. 100 = jeden Tag exakt gleiche Zeiten. In einer Studie mit über 60.000 Teilnehmenden (UK Biobank, Median 81) sagte die Regelmäßigkeit das Sterberisiko besser voraus als die Schlafdauer.</p>"],
   stages:["Schlafphasen – Schätzung","<p>Der Strap liefert nur Herzfrequenz und R-R-Intervalle. Eigenpuls schätzt daraus die Phasen Minute für Minute:</p><p><b>Tiefschlaf</b> – niedrigste, sehr gleichmäßige Herzfrequenz und hohe HRV, vor allem in der ersten Nachthälfte. <b>REM</b> – höhere, unruhige Herzfrequenz und niedrigere HRV, frühestens eine Stunde nach dem Einschlafen, eher gegen Morgen. <b>Wach</b> – Herzfrequenz über deiner Schlafschwelle. Der Rest zählt als <b>Leichtschlaf</b>.</p><p>Die grauen Balken zeigen die Idealdauer bei deinem Schlafbedarf, nach den Normbereichen für Erwachsene (Merck Manual): Leichtschlaf 47–60 %, Tiefschlaf 13–23 %, REM 20–25 % des Schlafs; Wachzeit unter 5 % der Nacht.</p><p class='mute small'>Ohne Bewegungs- und Hirnstrommessung ist das eine grobe Näherung – nutze die Trends über mehrere Nächte, nicht einzelne Minuten.</p>"],
   hrv:["HRV (Herzratenvariabilität)","<p>Die HRV misst, wie stark der Abstand zwischen Herzschlägen schwankt. Eigenpuls nutzt die <b>RMSSD</b> aus den letzten drei Schlafstunden (Median aus 5-Minuten-Fenstern) – sie spiegelt vor allem die Aktivität des Parasympathikus, des „Erholungsnervs“.</p><p>Absolute Werte sind sehr individuell (etwa 20 bis 100+ ms). Aussagekräftig ist dein eigener Verlauf: Ein Wert über deinem Schnitt spricht für gute Erholung, ein deutlicher Abfall oft für Stress, Alkohol, Krankheit oder hohe Belastung.</p><p>Die gestrichelte Linie zeigt deinen gleitenden 7-Tage-Schnitt.</p>"],
@@ -1446,25 +1446,35 @@ $("sheet").onclick=e=>{if(e.target===$("sheet"))$("sheet").classList.remove("on"
 
 /* ---------- Tagesmodell ---------- */
 const DAYCACHE=new Map();
+/* Schlaf der Nacht, die am Tag d0 endet (Fenster 18:00 Vortag – 14:00), erkennen bzw. aus dem Speicher holen */
+async function sleepOf(d0,mins,prevStrain){const key=EP.dayKey(d0),now=Date.now();let sl=SLEEPS[key];
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==7))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
+    mins=mins||await DB.range("minutes",d0-D,d0+D);
+    const dayRef=mins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
+    const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:7,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
+    else if(sl&&!sl.manual)sl=null}
+  return sl}
+/* Physiologischer Tag wie bei WHOOP: vom Einschlafen in der Nacht, die an d0 endet, bis zum Einschlafen in der nächsten Nacht.
+   Ohne erkannte Nacht gilt Mitternacht als Grenze. Der laufende Tag endet „jetzt“. */
 async function computeDay(d0,deep){
   const key=EP.dayKey(d0),now=Date.now();
   if(DAYCACHE.has(key)&&!deep&&d0+D<now-H)return DAYCACHE.get(key);
-  const mins=await DB.range("minutes",d0-D,d0+D);
-  const dayMins=mins.filter(m=>m.t>=d0),prevMins=mins.filter(m=>m.t<d0);
+  const mins=await DB.range("minutes",d0-D-8*H,d0+2*D);
   const p=prof(),mx=maxHr();let rest=restHr();
-  let prevT=0;prevMins.forEach(m=>prevT+=EP.trimpStep(m.hr,60,rest,mx,S.sex));
-  /* Schlaf der Nacht, die an diesem Tag endet (Fenster 18:00 Vortag – 14:00) */
-  let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==7))){
-    const ws=d0-6*H,we=d0+14*H,dayRef=prevMins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
-    const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:7,manual:false},mins,EP.strain(prevT),now>we||now>det.end+2*H);
-    else if(sl&&!sl.manual)sl=null;
-  }
+  /* Strain des vorherigen Zyklus (für den Schlafbedarf) */
+  const pS=SLEEPS[EP.dayKey(d0-D)],pStart=pS?pS.start:d0-D;
+  let prevT=0;mins.forEach(m=>{if(m.t>=pStart&&m.t<d0)prevT+=EP.trimpStep(m.hr,60,rest,mx,S.sex)});
+  const sl=await sleepOf(d0,mins.filter(m=>m.t>=d0-D&&m.t<d0+D),EP.strain(prevT));
+  const cs=sl?sl.start:d0;
+  let ce=d0+D;if(d0+D>now-12*H){const nsl=d0+D-6*H<now?await sleepOf(d0+D,mins.filter(m=>m.t>=d0&&m.t<d0+2*D),0):null;ce=nsl&&nsl.start>cs+6*H?nsl.start:Math.max(now,cs)}
+  else{const nsl=await sleepOf(d0+D,mins.filter(m=>m.t>=d0&&m.t<d0+2*D),0);if(nsl&&nsl.start>cs+6*H)ce=nsl.start}
+  if(ce>d0+D+14*H)ce=d0+D+14*H;
+  const dayMins=mins.filter(m=>m.t>=cs&&m.t<ce);
   /* Tageswerte erst nach der Schlaf-Erkennung – sie kann den Ruhepuls (und damit Strain und Kalorien) aktualisieren */
   rest=restHr();let trimp=0,act=0,zones=[0,0,0,0,0,0],maxH=0;
   dayMins.forEach(m=>{trimp+=EP.trimpStep(m.hr,60,rest,mx,S.sex);act+=EP.activeKcal(m.hr,p,rest,mx,m.steps);zones[EP.zoneHRR(m.hr,rest,mx)]+=60;maxH=Math.max(maxH,m.hr)});
-  const elapsed=Math.min(1,Math.max(0,(now-d0)/D));const kcalPas=Math.round(EP.bmr(p)*elapsed),kcalAct=Math.round(act),kcal=dayMins.length?kcalPas+kcalAct:null;
+  const span=Math.max(0,Math.min(now,ce)-cs),elapsed=Math.min(1.5,span/D);const kcalPas=Math.round(EP.bmr(p)*span/D),kcalAct=Math.round(act),kcal=dayMins.length?kcalPas+kcalAct:null;
   const st=EP.strain(trimp);
   /* Recovery: Nacht bevorzugt, sonst HRV-Check des Tages */
   let rec=null,recSrc=null,hrv=null,rhr=null;
@@ -1473,7 +1483,7 @@ async function computeDay(d0,deep){
   if(rec==null&&chk){hrv=chk.rmssd;rhr=chk.rhr;recSrc="HRV-Check";
     const prev=CHECKS.filter(c=>c.ts<chk.ts&&c.ts>chk.ts-30*D).slice(-7).map(c=>({ln:c.ln,rhr:c.rhr}));
     rec=EP.recovery({hrv:chk.rmssd,rhr:chk.rhr,base:{ln:EP.baselineOf(prev,"ln"),rhr:EP.baselineOf(prev,"rhr")}})}
-  const ses=SESSIONS.filter(s=>s.start>=d0&&s.start<d0+D&&!s.mergedInto);
+  const ses=SESSIONS.filter(s=>s.start>=cs&&s.start<ce&&!s.mergedInto);
   /* erkannte Abschnitte um eingetragene Aktivitäten kürzen statt sie ganz zu verwerfen */
   const auto=[];EP.detectWorkouts(dayMins,rest,mx).forEach(a=>{let parts=[[a.start,a.end]];ses.forEach(s=>{const se=s.end||s.start+s.dur*1000;parts=parts.flatMap(([u,v])=>se<=u||s.start>=v?[[u,v]]:[[u,Math.max(u,s.start)],[Math.min(v,se),v]].filter(([x,y])=>y-x>=15*60e3))});
     parts.forEach(([u,v])=>{const hs=dayMins.filter(m=>m.t>=u&&m.t<v).map(m=>m.hr);if(hs.length>=10)auto.push({start:u,end:v,avg:Math.round(EP.mean(hs)),max:Math.max(...hs)})})});
@@ -1481,7 +1491,7 @@ async function computeDay(d0,deep){
   let modMin=0,vigMin=0;dayMins.forEach(m=>{const s=m.steps||0;if(m.hr>=0.77*mx||s>=130)vigMin++;else if(m.hr>=0.64*mx||s>=100)modMin++});
   const actMin=modMin+vigMin,whoMin=modMin+2*vigMin;
   const stepMins=dayMins.filter(m=>m.steps!=null),steps=stepMins.length?stepMins.reduce((a,m)=>a+m.steps,0):null;
-  const out={key,d0,auto,mins:dayMins,steps,actMin,modMin,vigMin,whoMin,trimp,strain:st,kcal,kcalPas,kcalAct,elapsed,zones,maxH,sleep:sl,rec,recSrc,hrv,rhr,chk,ses,tags:chk?chk.tags||[]:[]};
+  const out={key,d0,cs,ce,open:ce>=now-60e3,auto,mins:dayMins,steps,actMin,modMin,vigMin,whoMin,trimp,strain:st,kcal,kcalPas,kcalAct,elapsed,zones,maxH,sleep:sl,rec,recSrc,hrv,rhr,chk,ses,tags:chk?chk.tags||[]:[]};
   DAYCACHE.set(key,out);return out;
 }
 function stagesFor(sl,mins,rrRows){const s=EP.stageNight(mins,rrRows,sl.start,sl.end,sl.thr);if(!s)return null;
@@ -1589,7 +1599,7 @@ $("kcalCard").onclick=async()=>{const d=await computeDay(DAY),today=DAY===midnig
   sheet("Kalorien – "+dayLabel(DAY),
     '<div class="kbar" role="img" aria-label="Passiv '+f(pa)+' kcal, aktiv '+f(ac)+' kcal"><i style="width:'+(pa/tot*100).toFixed(1)+'%;background:#999999"></i><i style="width:'+(ac/tot*100).toFixed(1)+'%;background:var(--coral)"></i></div>'+
     stat("Aktiv verbrannt",f(ac)+' <span class="unit">kcal</span>',"Bewegung und Training – zusätzlich zum Grundumsatz","")+
-    stat("Passiv verbrannt",f(pa)+' <span class="unit">kcal</span>',"Grundumsatz"+(today?" bis jetzt ("+Math.round(d.elapsed*100)+" % des Tages)":" für den ganzen Tag"))+
+    stat("Passiv verbrannt",f(pa)+' <span class="unit">kcal</span>',"Grundumsatz seit dem Einschlafen "+fmtTime(d.cs)+(d.open?" bis jetzt":" bis "+fmtTime(d.ce))+" – der Tag läuft wie bei WHOOP von Schlaf zu Schlaf")+
     stat("Gesamt",'<span style="color:var(--ink)">'+f(tot)+'</span> <span class="unit">kcal</span>',today?"Stand "+fmtTime(Date.now()):"")+
     (today?stat("Hochrechnung Tag",f(Math.round(EP.bmr(p)+ac))+' <span class="unit">kcal</span>',"voller Grundumsatz + bisher aktiv – ohne weitere Bewegung heute",""):"")+
     '<p class="mute small" style="margin-top:14px"><b>Passiv</b> = Grundumsatz nach Mifflin-St-Jeor ('+f(Math.round(EP.bmr(p)))+' kcal/Tag bei '+dec(p.kg)+' kg, '+p.cm+' cm, '+p.age+' Jahren, '+(p.sex==="f"?"weiblich":"männlich")+'), anteilig für die vergangene Zeit des Tages. In Studien trifft diese Formel bei Normal- und Übergewicht am häufigsten auf ± 10 % genau.</p>'+
@@ -1705,7 +1715,7 @@ async function renderRecovery(){renderHrvTrend();const d=await computeDay(DAY),s
 /* ---------- Strain ---------- */
 async function renderStrain(){const d=await computeDay(DAY);$("stDate").textContent=fmtDate(DAY,{weekday:"long",day:"numeric",month:"long"});
   const tg=EP.strainTarget(d.rec);ring($("rStrain"),d.strain/21,C.strain,+d.strain.toFixed(1),{t:"Ziel "+tg[0]+"–"+tg[1],dec:1},[tg[0]/21,tg[1]/21]);
-  $("stState").textContent=d.mins.length?EP.strainLabel(d.strain):"Keine Daten";
+  $("stState").textContent=d.mins.length?EP.strainLabel(d.strain)+" · Tag von "+fmtTime(d.cs)+(d.open?" bis jetzt":" bis "+fmtTime(d.ce)):"Keine Daten";
   $("stStats").innerHTML=stat("TRIMP",Math.round(d.trimp),"Banister, ganzer Tag")+stat("Kalorien",d.kcal!=null?d.kcal.toLocaleString("de-DE")+' <span class="unit">kcal</span>':"–","Grundumsatz + aktiv, Schätzung")
     +stat("Max. Herzfrequenz",d.maxH?d.maxH+' <span class="unit">bpm</span>':"–",Math.round(d.maxH/maxHr()*100||0)+" % deiner Max-HF")+stat("Aktivitäten",d.ses.length,d.ses.map(s=>fmtTime(s.start)+" "+fmtDur(s.dur)).join(" · "));
   $("stZones").innerHTML=zoneRows(d.zones);
