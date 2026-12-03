@@ -891,12 +891,13 @@ var EP = (function(){
     var debt=0;n.slice(0,7).forEach(function(s,i){debt+=Math.max(0,(s.need||base)-s.asleepMin)*Math.pow(0.75,i)});debt=Math.round(debt);
     var debtAdd=Math.min(60,Math.round(debt/3));var need=Math.max(420,Math.round(base+strainAdd+debtAdd));
     var effs=last7.map(function(s){return s.asleepMin/Math.max(1,s.inBedMin)}).filter(function(v){return v>0.5&&v<=1});
-    var eff=effs.length>=2?Math.max(0.8,Math.min(0.97,median(effs))):0.9;var lat=15;
+    var eff=effs.length>=2?Math.max(0.85,Math.min(0.97,median(effs))):0.9;var lat=15;
     var wake=null,wakeSrc="";if(o.alarmTs&&o.alarmTs-o.now<20*3600e3&&o.alarmTs>o.now){wake=o.alarmTs;wakeSrc="Wecker"}
     if(!wake){var wm=last7.length>=1?median(last7.map(function(s){var d=new Date(s.end);return d.getHours()*60+d.getMinutes()})):420;
       var c=new Date(o.now);c.setHours(0,0,0,0);var w=c.getTime()+wm*60e3;while(w<o.now+3*3600e3)w+=864e5;wake=w;wakeSrc=last7.length>=2?"übliche Aufstehzeit":last7.length?"Aufstehzeit letzte Nacht":"Standard 7:00"}
     var tib=Math.round(need/eff),bed=wake-(tib+lat)*60e3,usual=last7.length>=3?median(last7.map(function(s){return todMin(s.start)})):null,capped=false,rest=0;
-    if(usual!=null){var bm=todMin(bed);if(bm<usual-60){var nb=bed+(usual-60-bm)*60e3;rest=Math.round((nb-bed)/60e3*eff);bed=nb;capped=true}}
+    /* nicht früher als 1 h vor der üblichen Zeit und nie vor 21 Uhr – was dann fehlt, wird über die nächsten Nächte nachgeholt */
+    var earliest=usual!=null?Math.max(usual-60,21*60):21*60,bm=todMin(bed);if(bm<earliest){var nb=bed+(earliest-bm)*60e3;rest=Math.round((nb-bed)/60e3*eff);bed=nb;capped=true}
     var onset=bed+lat*60e3,asleep=Math.round((wake-onset)/60e3*eff),mid=onset+(wake-onset)/2,om=todMin(onset);
     return {bed:bed,onset:onset,wake:wake,wakeSrc:wakeSrc,need:need,base:Math.round(base),strainAdd:strainAdd,debt:debt,debtAdd:debtAdd,eff:eff,lat:lat,tib:tib,asleep:asleep,
       capped:capped,rest:rest,usual:usual,window:om>=22*60&&om<23*60,late:om>=24*60,midLate:todMin(mid)>=28*60,nights:n.length}}
@@ -974,9 +975,17 @@ var EP = (function(){
     var lo0=Math.floor(Math.min.apply(null,core)),hi0=Math.ceil(Math.max.apply(null,core)),best=-1,ot=low*1.15;
     for(var c=lo0+1;c<hi0;c++){var a=0,sa=0,bN=0,sb=0;for(var z=0;z<core.length;z++){if(core[z]<c){a++;sa+=core[z]}else{bN++;sb+=core[z]}}
       if(a&&bN){var v=a*bN*Math.pow(sa/a-sb/bN,2);if(v>best){best=v;ot=c}}}
-    var thr=Math.min(low*1.14,Math.max(low*1.1,ot));
+    /* Mit Bewegungsdaten (Lageänderung je Minute, mv): Wach = Puls über der Schwelle ODER anhaltende Bewegung (≥ 3 von 5 Minuten > 1,5 g·s)
+       ODER echtes Gehen (≥ 80 Schritte in 5 Min.). Einzelnes Umdrehen im Bett weckt nicht. Die Puls-Schwelle darf dann großzügiger sein
+       (bis 1,2 × Nacht-Niveau), weil ruhiges Wachliegen über den Puls und Aufstehen über die Bewegung erkannt wird. Ohne Bewegungsdaten: alte Regel. */
+    var nMv=0;for(q=0;q<m.length;q++)if(m[q].mv!=null)nMv++;var hasMv=nMv>=m.length*0.5;
+    var thr=hasMv?Math.min(low*1.2,Math.max(low*1.1,ot)):Math.min(low*1.14,Math.max(low*1.1,ot));
+    var awk=m.map(function(x,i){if(sm[i]>=thr)return true;
+      if(!hasMv)return (x.steps||0)>8;
+      var mvN=0,st=0;for(var k=Math.max(0,i-2);k<=Math.min(m.length-1,i+2);k++){if((m[k].mv||0)>=1500)mvN++;st+=m[k].steps||0}
+      return mvN>=3||st>=80});
     var bouts=[],cur=null;
-    for(var i=0;i<m.length;i++){var walk=(m[i].steps||0)>8;if(sm[i]<thr&&!walk){
+    for(var i=0;i<m.length;i++){if(!awk[i]){
       if(cur&&m[i].t-cur.lastT<=20*60e3){cur.end=m[i].t+60e3;cur.lastT=m[i].t;cur.asleep++}
       else{if(cur)bouts.push(cur);cur={start:m[i].t,end:m[i].t+60e3,lastT:m[i].t,asleep:1}}}}
     if(cur)bouts.push(cur);
@@ -989,12 +998,12 @@ var EP = (function(){
     if(!best||best.asleep<90)return null;
     /* Wachphasen ≥ 5 Min. innerhalb der Nacht (auch kurze, z. B. Toilette) */
     var wk=[],ws=null,wW=0;
-    for(i=0;i<m.length;i++){if(m[i].t<best.start||m[i].t>=best.end)continue;var aw=sm[i]>=thr||(m[i].steps||0)>8;
+    for(i=0;i<m.length;i++){if(m[i].t<best.start||m[i].t>=best.end)continue;var aw=awk[i];
       if(aw){if(ws==null){ws=m[i].t;wW=0}wW+=m[i].steps||0}else if(ws!=null){if(m[i].t-ws>=5*60e3||wW>=30)wk.push({s:ws,e:m[i].t,walk:wW>=30});ws=null}}
     best.wakes.forEach(function(w){if(!wk.some(function(x){return x.s<w.e&&x.e>w.s}))wk.push(w)});
     wk.sort(function(a,b){return a.s-b.s});
     var merged=[];wk.forEach(function(w){var L=merged[merged.length-1];if(L&&w.s<=L.e+5*60e3){L.e=Math.max(L.e,w.e);L.walk=L.walk||w.walk}else merged.push({s:w.s,e:w.e,walk:!!w.walk})});
-    return {start:best.start,end:best.end,asleepMin:best.asleep,inBedMin:Math.round((best.end-best.start)/60e3),thr:thr,
+    return {start:best.start,end:best.end,asleepMin:best.asleep,inBedMin:Math.round((best.end-best.start)/60e3),thr:thr,mvUsed:hasMv,
       wakes:merged.map(function(w){return {s:w.s,e:w.e,min:Math.round((w.e-w.s)/60e3),walk:w.walk}})};
   }
   function awakeMinutes(mins,start,end,thr){
@@ -1096,8 +1105,12 @@ var EP = (function(){
   /* Herzfrequenz je Minute (Mittel aller Messpunkte der Minute) */
   function toMinutes(rec){var m=new Map();rec.forEach(function(r){if(!r.hr)return;var t=Math.floor(r.t/60e3)*60e3,a=m.get(t)||[0,0];a[0]+=r.hr;a[1]++;m.set(t,a)});var o=new Map();m.forEach(function(a,t){o.set(t,Math.round(a[0]/a[1]))});return o}
   /* Whoop-Einheiten automatisch erkennen: ≥ 10 Min. über 40 % der Herzfrequenz-Reserve (ACSM: mäßige Intensität), Lücken ≤ 3 Min. überbrückt */
-  function detectWorkouts(mins,rest,max,minLen){minLen=minLen||10;var thr=rest+0.4*(max-rest),segs=[],cur=null;
-    mins.slice().sort(function(a,b){return a.t-b.t}).forEach(function(m){if(m.hr>=thr){if(cur&&m.t-cur.last<=3*60e3){cur.end=m.t+60e3;cur.last=m.t;cur.hr.push(m.hr)}else{if(cur)segs.push(cur);cur={start:m.t,end:m.t+60e3,last:m.t,hr:[m.hr]}}}});
+  /* Automatisch erkannte Aktivität (wie WHOOP: ≥ 15 Min. deutlich erhöhter Puls): geglätteter Puls (5-Min.-Median) ≥ Ruhepuls + 35 % der
+     HF-Reserve, Lücken bis 5 Min. werden überbrückt */
+  function detectWorkouts(mins,rest,max,minLen){minLen=minLen||15;var thr=rest+0.35*(max-rest),segs=[],cur=null;
+    var ms=mins.filter(function(m){return m.hr>0}).sort(function(a,b){return a.t-b.t});
+    ms.forEach(function(m,i){var w=[];for(var k=Math.max(0,i-2);k<=Math.min(ms.length-1,i+2);k++)if(Math.abs(ms[k].t-m.t)<=150e3)w.push(ms[k].hr);var h=median(w);
+      if(h>=thr){if(cur&&m.t-cur.last<=5*60e3){cur.end=m.t+60e3;cur.last=m.t;cur.hr.push(m.hr)}else{if(cur)segs.push(cur);cur={start:m.t,end:m.t+60e3,last:m.t,hr:[m.hr]}}}});
     if(cur)segs.push(cur);return segs.filter(function(s){return (s.end-s.start)/60e3>=minLen}).map(function(s){return {start:s.start,end:s.end,avg:Math.round(mean(s.hr)),max:Math.max.apply(null,s.hr)}})}
   function corr(a,b){var ma=mean(a),mb=mean(b),sab=0,saa=0,sbb=0;for(var i=0;i<a.length;i++){var x=a[i]-ma,y=b[i]-mb;sab+=x*y;saa+=x*x;sbb+=y*y}return saa&&sbb?sab/Math.sqrt(saa*sbb):NaN}
   /* Abgleich zweier Minuten-Reihen (Map t→bpm): Zeitversatz per Kreuzkorrelation (±3 Min.), Korrelation, mittlere Abweichung, systematische Abweichung */
@@ -1149,10 +1162,10 @@ var EP = (function(){
   /* Aktive Kalorien je Minute (über dem Grundumsatz):
      1) Herzfrequenz – FLEX-HR-Prinzip (Spurr 1988; Ceesay 1989): unterhalb der FLEX-Schwelle (Ruhe, Sitzen, Stehen) ist die HF kein
         verlässliches Maß, dort zählt nur der Grundumsatz. Darüber Keytel 2005 (HF, Gewicht, Alter, Geschlecht; Brutto-kJ) minus Grundumsatz.
-        FLEX ≈ Ruhepuls + 20 % der HF-Reserve, über 10 bpm eingeblendet.
+        FLEX = Ruhepuls + 30 % der HF-Reserve (ab da beginnt laut ACSM leichte Belastung), über 10 bpm eingeblendet. Mit 20 % kam ein normaler Alltag mit Puls um 85–90 auf einen unrealistischen Tagesumsatz (> 2,4 × Grundumsatz).
      2) Schritte – ACSM-Gehgleichung: netto 0,1 ml O2/kg/min je m/min, Schrittlänge 0,415 × Körpergröße, 5 kcal je Liter O2.
      Pro Minute zählt der höhere der beiden Werte (beides misst dieselbe Bewegung, also nicht addieren). */
-  function activeKcal(hr,p,rest,max,steps){var r=rest||60,mx=max||190,flex=r+0.2*(mx-r),hk=0;
+  function activeKcal(hr,p,rest,max,steps){var r=rest||60,mx=max||190,flex=r+0.3*(mx-r),hk=0;
     if(hr>0){var w=Math.max(0,Math.min(1,(hr-flex)/10));if(w){var k=p.sex==="f"?(-20.4022+0.4472*hr-0.1263*p.kg+0.074*p.age)/4.184:(-55.0969+0.6309*hr+0.1988*p.kg+0.2017*p.age)/4.184;hk=w*Math.max(0,k-bmr(p)/1440)}}
     var sk=0;if(steps>0){var cad=Math.min(steps,200),v=cad*0.415*p.cm/100,run=cad>=140;sk=(run?0.2:0.1)*v*p.kg/1000*5}
     return Math.max(hk,sk)}
@@ -1242,6 +1255,11 @@ const DB=(()=>{let db=null;const mem={};Object.keys(STORES).forEach(k=>mem[k]=[]
    Nicht gespiegelt: Schlag-zu-Schlag-Rohdaten (rr) – zu groß. Konfliktregel: neuester Stand gewinnt (_u). */
 const CLOUD_ST=["weights","alarms","hrv_checks","sessions","sleeps","cycle"];
 const SYNC_HOOKS={item:[],del:[],min:[]};
+/* Minuten aus einer Sicherung mit den lokalen zusammenführen – NIE lokale Minuten löschen. Pro Minute gewinnt die vollständigere Zeile
+   (mehr Sekunden n; Strap/abgeglichene vor Live). Gibt zurück, ob lokal etwas fehlte, das die Sicherung nicht hat (→ erneut hochladen). */
+async function mergeMinutes(raw,rows,ex){const loc=new Map(ex.map(x=>[x.t,x])),put=[],rank=r=>(r.src==="merged"||r.src==="garmin"?3:r.src==="live"?1:2)*1000+(r.n||0);
+  rows.forEach(r=>{const l=loc.get(r.t);if(!l||rank(r)>rank(l))put.push(r)});if(put.length)await raw.putMany("minutes",put);
+  const have=new Set(rows.map(r=>r.t));return {put:put.length,localOnly:ex.some(x=>!have.has(x.t))}}
 const Cloud=(()=>{let cdb=null,uid=null,q=Promise.resolve(),dayT=null,setT=null;const dirty=new Set(),SIG=new Map();
   const st={state:"off",last:0,err:""};
   const raw={put:DB.put,putMany:DB.putMany,del:DB.del,clear:DB.clear,all:DB.all,range:DB.range,get:DB.get};
@@ -1282,8 +1300,8 @@ const Cloud=(()=>{let cdb=null,uid=null,q=Promise.resolve(),dayT=null,setT=null;
   async function pullDays(){let changed=0;const du=await dayU(),since=(await raw.get("meta","cloudPull")||{ts:0}).ts;let from=since?since-6*3600e3:0;
     for(let i=0;i<200;i++){const snap=await dayCol().where("_u",">",from).orderBy("_u").limit(60).get();
       for(const d of snap.docs){const r=d.data();if(!r||!r.d)continue;if((du.m[r.d]||0)>=r._u||dirty.has(r.d))continue;
-        const a=dayStart(r.d),ex=(await raw.range("minutes",a,a+D+3600e3)).filter(x=>EP.dayKey(x.t)===r.d);for(const x of ex)await raw.del("minutes",x.t);
-        await raw.putMany("minutes",(r.r||[]).map(c=>{const m=Object.assign({},c);m.t=a+c.o*60e3;delete m.o;return m}));du.m[r.d]=r._u;changed++}
+        const a=dayStart(r.d),ex=(await raw.range("minutes",a,a+D+3600e3)).filter(x=>EP.dayKey(x.t)===r.d);
+        const mg=await mergeMinutes(raw,(r.r||[]).map(c=>{const m=Object.assign({},c);m.t=a+c.o*60e3;delete m.o;return m}),ex);if(mg.localOnly)dirty.add(r.d);du.m[r.d]=r._u;if(mg.put)changed++}
       if(snap.size<60)break;from=snap.docs[snap.size-1].data()._u}
     await raw.put("meta",du);await raw.put("meta",{k:"cloudPull",ts:Date.now()});
     if(!(await raw.get("meta","cloudInit"))){const all=await raw.all("minutes");all.forEach(m=>{const d=EP.dayKey(m.t);if(!du.m[d])dirty.add(d)});await raw.put("meta",{k:"cloudInit",ts:Date.now()})}
@@ -1322,7 +1340,7 @@ const Gist=(()=>{const API="https://api.github.com",DESC0="Eigenpuls-Sicherung (
   let onSaveSPrev=null;const hookSettings=()=>{if(onSaveS!==settingsHook){onSaveSPrev=onSaveS;onSaveS=settingsHook}};function settingsHook(){if(onSaveSPrev)onSaveSPrev();dirtyItems=true;schedule()}
   async function itemsDoc(){const c=Object.assign({},S);delete c.icuKey;delete c.ghToken;delete c.ghGist;const o={app:"eigenpuls",v:1,profile:pname(),_u:Date.now(),settings:c,stores:{},tombs:((await raw.get("meta","tombs"))||{m:{}}).m};
     for(const s of CLOUD_ST)o.stores[s]=await raw.all(s);return JSON.stringify(o)}
-  async function monthDoc(m){const [a,b]=mStart(m),rows=await raw.range("minutes",a,b);return {u:Date.now(),txt:JSON.stringify({m,_u:Date.now(),n:rows.length,z:await gz(JSON.stringify(rows))})}}
+  async function monthDoc(m){const [a,b]=mStart(m),rows=await raw.range("minutes",a,b),u=Date.now();return {u,txt:JSON.stringify({m,_u:u,n:rows.length,z:await gz(JSON.stringify(rows))})}}
   async function push(){if(!on()||demo())return;if(busy){schedule(3000);return}if(!dirtyItems&&!dirtyM.size)return;busy=true;st.state="busy";paint();
     try{const gm=(await raw.get("meta","gistMonths"))||{k:"gistMonths",m:{}};
       if(dirtyItems){dirtyItems=false;await gh("/gists/"+S.ghGist,{method:"PATCH",body:JSON.stringify({files:{[ITEMS]:{content:await itemsDoc()}}})})}
@@ -1349,8 +1367,8 @@ const Gist=(()=>{const API="https://api.github.com",DESC0="Eigenpuls-Sicherung (
     const gm=(await raw.get("meta","gistMonths"))||{k:"gistMonths",m:{}};const remoteM=new Set();
     for(const [name,f] of Object.entries(files)){const mm=/^eigenpuls-minuten-(\d{4}-\d{2})\.json$/.exec(name);if(!mm)continue;const m=mm[1];remoteM.add(m);if(dirtyM.has(m))continue;
       const head=f.truncated?null:JSON.parse(f.content);const doc=head||JSON.parse(await fileText(f));if((gm.m[m]||0)>=doc._u)continue;
-      const rows=JSON.parse(await ungz(doc.z)),[a,b]=mStart(m),ex=await raw.range("minutes",a,b),have=new Set(rows.map(r=>r.t));
-      for(const x of ex)if(!have.has(x.t))await raw.del("minutes",x.t);await raw.putMany("minutes",rows);gm.m[m]=doc._u;changed++}
+      const rows=JSON.parse(await ungz(doc.z)),[a,b]=mStart(m),ex=await raw.range("minutes",a,b);
+      const mg=await mergeMinutes(raw,rows,ex);if(mg.localOnly)dirtyM.add(m);gm.m[m]=doc._u;if(mg.put)changed++}
     await raw.put("meta",gm);
     const all=await raw.all("minutes");all.forEach(r=>{const m=mk(r.t);if(!remoteM.has(m))dirtyM.add(m)});
     return changed}
@@ -1433,10 +1451,10 @@ async function computeDay(d0,deep){
   let prevT=0;prevMins.forEach(m=>prevT+=EP.trimpStep(m.hr,60,rest,mx,S.sex));
   /* Schlaf der Nacht, die an diesem Tag endet (Fenster 18:00 Vortag – 14:00) */
   let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==5))){
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==6))){
     const ws=d0-6*H,we=d0+14*H,dayRef=prevMins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:5,manual:false},mins,EP.strain(prevT),now>we||now>det.end+2*H);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:6,manual:false},mins,EP.strain(prevT),now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null;
   }
   /* Tageswerte erst nach der Schlaf-Erkennung – sie kann den Ruhepuls (und damit Strain und Kalorien) aktualisieren */
@@ -1452,7 +1470,9 @@ async function computeDay(d0,deep){
     const prev=CHECKS.filter(c=>c.ts<chk.ts&&c.ts>chk.ts-30*D).slice(-7).map(c=>({ln:c.ln,rhr:c.rhr}));
     rec=EP.recovery({hrv:chk.rmssd,rhr:chk.rhr,base:{ln:EP.baselineOf(prev,"ln"),rhr:EP.baselineOf(prev,"rhr")}})}
   const ses=SESSIONS.filter(s=>s.start>=d0&&s.start<d0+D&&!s.mergedInto);
-  const auto=EP.detectWorkouts(dayMins,rest,mx).filter(a=>!ses.some(s=>s.start<a.end&&(s.end||s.start+s.dur*1000)>a.start));
+  /* erkannte Abschnitte um eingetragene Aktivitäten kürzen statt sie ganz zu verwerfen */
+  const auto=[];EP.detectWorkouts(dayMins,rest,mx).forEach(a=>{let parts=[[a.start,a.end]];ses.forEach(s=>{const se=s.end||s.start+s.dur*1000;parts=parts.flatMap(([u,v])=>se<=u||s.start>=v?[[u,v]]:[[u,Math.max(u,s.start)],[Math.min(v,se),v]].filter(([x,y])=>y-x>=15*60e3))});
+    parts.forEach(([u,v])=>{const hs=dayMins.filter(m=>m.t>=u&&m.t<v).map(m=>m.hr);if(hs.length>=10)auto.push({start:u,end:v,avg:Math.round(EP.mean(hs)),max:Math.max(...hs)})})});
   /* Intensität je Minute: mäßig ≥ 64 % Max-HF oder ≥ 100 Schritte/min, intensiv ≥ 77 % Max-HF oder ≥ 130 Schritte/min (ACSM; CADENCE-Adults) */
   let modMin=0,vigMin=0;dayMins.forEach(m=>{const s=m.steps||0;if(m.hr>=0.77*mx||s>=130)vigMin++;else if(m.hr>=0.64*mx||s>=100)modMin++});
   const actMin=modMin+vigMin,whoMin=modMin+2*vigMin;
@@ -1461,7 +1481,11 @@ async function computeDay(d0,deep){
   DAYCACHE.set(key,out);return out;
 }
 function stagesFor(sl,mins,rrRows){const s=EP.stageNight(mins,rrRows,sl.start,sl.end,sl.thr);if(!s)return null;
-  return {awake:Math.max(0,sl.inBedMin-sl.asleepMin),light:Math.round(sl.asleepMin*s.frac.light),deep:Math.round(sl.asleepMin*s.frac.deep),rem:Math.round(sl.asleepMin*s.frac.rem),seg:s.seg}}
+  /* erkannte Wachphasen (auch die über Bewegung) im Phasen-Verlauf als „Wach“ eintragen */
+  let seg=s.seg;if(sl.wakes&&sl.wakes.length&&seg){const N=Math.round((sl.end-sl.start)/60e3),arr=new Array(N).fill(null);seg.forEach(([t,k,d])=>{for(let i=t;i<t+d&&i<N;i++)arr[i]=k});
+    sl.wakes.forEach(w=>{for(let i=Math.max(0,Math.round((w.s-sl.start)/60e3));i<Math.min(N,Math.round((w.e-sl.start)/60e3));i++)arr[i]="awake"});
+    seg=[];arr.forEach((k,i)=>{if(k==null)return;const L=seg[seg.length-1];if(L&&L[1]===k&&L[0]+L[2]===i)L[2]++;else seg.push([i,k,1])})}
+  return {awake:Math.max(0,sl.inBedMin-sl.asleepMin),light:Math.round(sl.asleepMin*s.frac.light),deep:Math.round(sl.asleepMin*s.frac.deep),rem:Math.round(sl.asleepMin*s.frac.rem),seg}}
 async function finishSleep(key,sl,mins,prevStrain,final){
   const rrRows=await DB.range("rr",sl.start,sl.end);
   const nm=EP.nightMetrics(mins,rrRows,sl.start,sl.end);
@@ -1565,7 +1589,7 @@ $("kcalCard").onclick=async()=>{const d=await computeDay(DAY),today=DAY===midnig
     stat("Gesamt",'<span style="color:var(--ink)">'+f(tot)+'</span> <span class="unit">kcal</span>',today?"Stand "+fmtTime(Date.now()):"")+
     (today?stat("Hochrechnung Tag",f(Math.round(EP.bmr(p)+ac))+' <span class="unit">kcal</span>',"voller Grundumsatz + bisher aktiv – ohne weitere Bewegung heute",""):"")+
     '<p class="mute small" style="margin-top:14px"><b>Passiv</b> = Grundumsatz nach Mifflin-St-Jeor ('+f(Math.round(EP.bmr(p)))+' kcal/Tag bei '+dec(p.kg)+' kg, '+p.cm+' cm, '+p.age+' Jahren, '+(p.sex==="f"?"weiblich":"männlich")+'), anteilig für die vergangene Zeit des Tages. In Studien trifft diese Formel bei Normal- und Übergewicht am häufigsten auf ± 10 % genau.</p>'+
-    '<p class="mute small"><b>Aktiv</b> = Energie über dem Grundumsatz, Minute für Minute: ab deiner Bewegungs-Schwelle (Ruhepuls '+restHr()+' + 20 % der HF-Reserve ≈ '+Math.round(restHr()+0.2*(maxHr()-restHr()))+' bpm) aus der Herzfrequenz nach Keytel 2005, beim Gehen alternativ aus den Schritten (ACSM-Gehgleichung) – je Minute der höhere Wert. Unter der Schwelle zählt nur der Grundumsatz, weil Puls dort durch Kaffee, Stress oder Haltung schwankt, ohne dass du mehr verbrennst.</p>')};
+    '<p class="mute small"><b>Aktiv</b> = Energie über dem Grundumsatz, Minute für Minute: ab deiner Bewegungs-Schwelle (Ruhepuls '+restHr()+' + 30 % der HF-Reserve ≈ '+Math.round(restHr()+0.3*(maxHr()-restHr()))+' bpm, ab hier beginnt laut ACSM leichte Belastung) aus der Herzfrequenz nach Keytel 2005, beim Gehen alternativ aus den Schritten (ACSM-Gehgleichung) – je Minute der höhere Wert. Unter der Schwelle zählt nur der Grundumsatz, weil Puls dort durch Kaffee, Stress oder Haltung schwankt, ohne dass du mehr verbrennst.</p>')};
 
 /* ---------- Schlaf ---------- */
 const toLocalInput=ts=>{const d=new Date(ts-new Date(ts).getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
@@ -2535,7 +2559,7 @@ $("planCard").onclick=()=>{const p=PLAN;if(!p)return;const row=(a,b)=>'<tr><td>'
   sheet("Schlafplan für heute Nacht",'<p>Ins Bett um <b>'+fmtTime(p.bed)+'</b>, einschlafen gegen <b>'+fmtTime(p.onset)+'</b>, aufstehen um <b>'+fmtTime(p.wake)+'</b> ('+esc(p.wakeSrc)+').</p>'+
   '<table class="cmpt" style="width:100%">'+row("Grundbedarf",hmDur(p.base)+" h")+row("+ Anstrengung heute",p.strainAdd+" min")+row("+ Schlafschuld (Abbau max. 60 min/Nacht)",p.debtAdd+" min"+(p.debt>p.debtAdd?" von "+p.debt:""))+
   row("= Schlafbedarf (mind. 7 h)","<b>"+hmDur(p.need)+" h</b>")+row("÷ deine Schlafeffizienz",Math.round(p.eff*100)+" %")+row("+ Einschlafzeit",p.lat+" min")+row("= Zeit im Bett",hmDur(p.tib+p.lat)+" h")+'</table>'+
-  (p.capped?'<p>Damit der Rhythmus stabil bleibt, verschiebt der Plan die Bettzeit höchstens 1 Stunde vor deine übliche Zeit. Dadurch fehlen heute etwa '+p.rest+' min – sie werden in den nächsten Nächten nachgeholt.</p>':'')+
+  (p.capped?'<p>Damit der Rhythmus stabil bleibt, legt der Plan die Bettzeit höchstens 1 Stunde vor deine übliche Zeit und nie vor 21 Uhr. Dadurch fehlen heute etwa '+p.rest+' min – sie werden in den nächsten Nächten nachgeholt.</p>':'')+
   '<p class="sub">Grundlage: mindestens 7 Stunden Schlaf für Erwachsene (AASM/SRS). Regelmäßige Schlafzeiten sagen das Sterberisiko stärker voraus als die Schlafdauer (Windred 2023, UK Biobank). Einschlafen zwischen 22 und 23 Uhr ging mit dem niedrigsten Herz-Kreislauf-Risiko einher (Nikbakhtian 2021). Schlafschuld wird wie bei WHOOP schrittweise abgebaut.'+(p.nights<3?' Noch wenige Nächte erfasst – der Plan wird mit jeder Nacht genauer.':'')+'</p>')};
 /* ---------- Stress (0–3) ---------- */
 const ST_COL=v=>v==null?"#555555":v<1?"#0099ff":v<2?"#ffc53d":"#ff5577";
@@ -2550,7 +2574,9 @@ async function computeStress(end){end=end||Date.now();const start=end-24*3600e3,
   const rows=mins.map(m=>({t:m.t,hr:m.hr,ln:ln[m.t]!=null?ln[m.t]:null,act:inSess(m.t)||(m.steps!=null&&m.steps>=25)}));
   let base=EP.stressBase(rows.filter(r=>r.t<start&&!r.act&&!asleep(r.t))),prov=false;
   if(!base){base=EP.stressBase(rows.filter(r=>r.t>=start&&!r.act&&!asleep(r.t)));prov=!!base}
-  const raw=rows.filter(r=>r.t>=start).map(r=>({t:r.t,act:r.act,sleep:asleep(r.t),v:r.act?null:EP.stressValue(r,base)}));
+  /* Live-Minuten ohne Bewegungsinfo (vor dem nächsten Laden vom Strap) nicht bewerten – Aufstehen sähe sonst wie Stress aus */
+  const noMot=new Set(mins.filter(m=>m.src==="live"&&m.steps==null).map(m=>m.t));
+  const raw=rows.filter(r=>r.t>=start).map(r=>({t:r.t,act:r.act,sleep:asleep(r.t),v:r.act||noMot.has(r.t)?null:EP.stressValue(r,base)}));
   const out=raw.map((r,i)=>{if(r.v==null)return r;const w=[];for(let j=i;j>=0&&raw[j].t>r.t-5*60e3;j--)if(raw[j].v!=null)w.push(raw[j].v);return Object.assign({},r,{v:EP.mean(w)})});
   const val=out.filter(r=>r.v!=null),recent=val.filter(r=>r.t>end-60*60e3).slice(-15);
   const now=recent.length?EP.mean(recent.map(r=>r.v)):null,nowT=recent.length?recent[recent.length-1].t:null;
