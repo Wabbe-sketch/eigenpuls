@@ -2023,17 +2023,20 @@ function onHistRecord(r){const t=Math.floor(r.ts*1000/60e3)*60e3;let b=SY.buf.ge
   if(SY.est)SY.est.push(r.ts,r.motion);
   SY.recs++;if(!SY.first)SY.first=r.ts*1000;SY.last=Math.max(SY.last,r.ts*1000);
   if(SY.recs%200===0){const p=Math.min(99,Math.round((SY.last-SY.first)/Math.max(1,Date.now()-SY.first)*100));syncUi("Geladen bis "+fmtDate(SY.last,{weekday:"short"})+" "+fmtTime(SY.last)+" · "+SY.recs.toLocaleString("de-DE")+" Datensätze",p)}}
-async function flushHist(){if(!SY.buf.size)return;if(SY.est)SY.est.take().forEach(s=>{const b=SY.buf.get(Math.floor(s.t*1000/60e3)*60e3);if(b)b.steps+=s.steps});
-  const mins=[],rrs=[];SY.buf.forEach((b,t)=>{const row={t,hr:Math.round(b.sum/b.n),n:b.n,src:"strap"};if(b.mot){row.steps=Math.round(b.steps);row.mv=Math.round((b.mv||0)*1000)}mins.push(row);if(b.rr.length)rrs.push({t,rr:b.rr})});
+/* Speichern läuft im Hintergrund und nacheinander (Kette SY.fq) – das Quittieren an den Strap wartet nicht mehr darauf */
+function flushHist(){SY.fq=(SY.fq||Promise.resolve()).then(flushHistNow,flushHistNow);return SY.fq}
+async function flushHistNow(){if(!SY.buf.size)return;if(SY.est)SY.est.take().forEach(s=>{const b=SY.buf.get(Math.floor(s.t*1000/60e3)*60e3);if(b)b.steps+=s.steps});
+  const BUF=SY.buf;SY.buf=new Map();
+  const mins=[],rrs=[];BUF.forEach((b,t)=>{const row={t,hr:Math.round(b.sum/b.n),n:b.n,src:"strap"};if(b.mot){row.steps=Math.round(b.steps);row.mv=Math.round((b.mv||0)*1000)}mins.push(row);if(b.rr.length)rrs.push({t,rr:b.rr})});
   /* Minuten, die schon mit Garmin abgeglichen sind, nicht überschreiben – Strap-Werte für einen späteren Neu-Abgleich merken */
   if(mins.length){let lo=Infinity,hi=-Infinity;mins.forEach(m=>{if(m.t<lo)lo=m.t;if(m.t>hi)hi=m.t});const ex=await DB.range("minutes",lo,hi+1),prot=new Set(ex.filter(r=>r.src==="merged"||r.src==="garmin").map(r=>r.t));
     if(prot.size){if(!SY.late)SY.late=new Map();for(let i=mins.length-1;i>=0;i--)if(prot.has(mins[i].t)){SY.late.set(mins[i].t,mins[i]);mins.splice(i,1)}}
     /* Minute, die über zwei Ladeblöcke verteilt kam: mit dem schon gespeicherten Teil zusammenführen statt überschreiben */
     const exM=new Map(ex.filter(r=>r.src==="strap").map(r=>[r.t,r])),exR=new Map((await DB.range("rr",lo,hi+1)).map(r=>[r.t,r.rr])),rrM=new Map(rrs.map(r=>[r.t,r]));
     mins.forEach(m=>{const o=exM.get(m.t);if(!o||!o.n||o.n+m.n>62)return;m.hr=Math.round((o.hr*o.n+m.hr*m.n)/(o.n+m.n));m.n+=o.n;if(o.steps)m.steps=(m.steps||0)+o.steps;if(o.mv)m.mv=(m.mv||0)+o.mv;
-      const orr=exR.get(m.t);if(orr&&orr.length){const r=rrM.get(m.t);if(r)r.rr=orr.concat([0],r.rr);else rrs.push({t:m.t,rr:orr})}})}SY.buf.clear();
+      const orr=exR.get(m.t);if(orr&&orr.length){const r=rrM.get(m.t);if(r)r.rr=orr.concat([0],r.rr);else rrs.push({t:m.t,rr:orr})}})}
   await DB.putMany("minutes",mins);if(rrs.length)await DB.putMany("rr",rrs)}
-function armSyncTimeout(){clearTimeout(SY.timer);SY.timer=setTimeout(async()=>{if(!SY.on)return;await flushHist();SY.on=false;
+function armSyncTimeout(){const nw=Date.now();if(SY.timer&&nw-(SY.armT||0)<1000)return;SY.armT=nw;clearTimeout(SY.timer);SY.timer=setTimeout(async()=>{SY.timer=null;if(!SY.on)return;await flushHist();SY.on=false;
   if(SY.recs){await afterSync();syncUi("")}else{syncUi("Keine gespeicherten Daten erhalten. Schick mir gern den Debug-Log (Einstellungen).",null);setTimeout(()=>syncUi(""),9000)}},20000)}
 async function afterSync(){SY.lastRecs=SY.recs;await DB.put("meta",{k:"lastSync",ts:Date.now(),recs:SY.recs});
   if(SY.est&&SY.est.acts.length){const a=SY.est.acts.slice().sort((x,y)=>x-y),q=f=>a[Math.floor(a.length*f)].toFixed(3);log("·","Bewegung (g) Perzentile 50/75/90/99: "+q(.5)+" / "+q(.75)+" / "+q(.9)+" / "+q(.99)+" · Datensätze mit Bewegung: "+SY.motion)}
@@ -2077,8 +2080,10 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
     setTimeout(()=>pushStrapAlarm(),1500)}
   onMeta(f){const m=EP.parseMeta(f.frame);log("·","Metadaten "+(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][m.kind]||m.kind)+(m.trim!=null?" trim="+m.trim:""),f.frame);
     if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),pctShown:0});SY.buf.clear()}syncUi("Lade",0);armSyncTimeout()}
-    else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{await flushHist();SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));armSyncTimeout()}
-    else if(m.kind===3){this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
+    else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));
+      /* sofort quittieren, damit der Strap gleich weiterschickt; gespeichert wird gesammelt (alle ~30 Minuten Daten bzw. nach 2 s Pause) */
+      clearTimeout(SY.ft);if(SY.buf.size>=30)flushHist();else SY.ft=setTimeout(flushHist,2000);armSyncTimeout()}
+    else if(m.kind===3){clearTimeout(SY.ft);this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);SY.timer=null;const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
   async setAlarm(unix){return this.sendRaw(EP.buildAlarm(this.seq++,unix),"WECKER "+new Date(unix*1000).toISOString())}
   async clearAlarm(){return this.send(EP.CMD.DISABLE_ALARM,[0])}
   async buzz(){return this.send(79,[2,3,0,0,0])}/* RUN_HAPTICS_PATTERN: Muster 2 = Wecker-Vibration */
