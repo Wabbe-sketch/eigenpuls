@@ -2012,8 +2012,10 @@ new ResizeObserver(()=>drawLive()).observe($("liveFig"));
 const SY={on:false,first:0,last:0,recs:0,bad:0,layout:null,buf:new Map(),timer:null,batches:0,motion:0,est:null};
 const newEst=()=>new EP.StepEstimator({cadence:+S.cad||105,thr:+S.thr||0.06});
 /* Ladeanzeige: während des Ladens nur ein gleichbleibender Text und eine Prozentzahl, die nie zurückspringt */
-function syncUi(txt,pct){const box=$("syncBox");
-  if(SY.on&&txt){const p=Math.max(SY.pctShown||0,pct||0);SY.pctShown=p;box.classList.add("on");$("syncTxt").textContent="Daten vom Strap werden geladen";$("syncPct").textContent=p+" %";$("syncBar").style.width=p+"%";return}
+/* Während des Ladens den Bildschirm wach halten – iOS hält Web-Apps an, sobald der Bildschirm aus ist */
+let syncWake=null;async function syncKeepAwake(on){try{if(on&&!syncWake&&navigator.wakeLock&&document.visibilityState==="visible"){syncWake=await navigator.wakeLock.request("screen");syncWake.addEventListener("release",()=>{syncWake=null})}else if(!on&&syncWake){const w=syncWake;syncWake=null;await w.release()}}catch(e){}}
+function syncUi(txt,pct){const box=$("syncBox");syncKeepAwake(!!(SY.on&&txt));
+  if(SY.on&&txt){const p=Math.max(SY.pctShown||0,pct||0);SY.pctShown=p;box.classList.add("on");$("syncTxt").textContent="Daten vom Strap werden geladen – App bitte offen lassen";$("syncPct").textContent=p+" %";$("syncBar").style.width=p+"%";return}
   if(!txt){SY.pctShown=0;box.classList.remove("on");return}
   box.classList.add("on");$("syncTxt").textContent=txt;$("syncPct").textContent="";$("syncBar").style.width="0%"}
 function onHistRecord(r){const t=Math.floor(r.ts*1000/60e3)*60e3;let b=SY.buf.get(t);if(!b){b={sum:0,n:0,rr:[],mot:false,steps:0};SY.buf.set(t,b)}b.sum+=r.hr;b.n++;if(r.rr.length){if(b.rr.length&&(r.ts-(b.lt||0)>1||r.rrDrop))b.rr.push(0);b.rr.push(...r.rr);b.lt=r.ts}else if(b.rr.length&&r.hr>0&&r.ts-(b.lt||0)>2){b.rr.push(0);b.lt=r.ts}
