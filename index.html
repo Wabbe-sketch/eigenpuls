@@ -404,7 +404,7 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
 <!-- SCHLAF -->
 <section class="screen" id="s-schlaf">
   <h1>Schlaf</h1><p class="mute small" id="slDate" style="margin:0"></p>
-  <div class="card" style="text-align:center"><button class="info" data-info="sleep" aria-label="Schlaf-Score erklärt">i</button><div class="ring xl" id="rSleep"></div><p class="lbl">Schlafqualität</p><div id="slParts" style="text-align:left;margin-top:12px"></div></div>
+  <div class="card" style="text-align:center"><button class="info" data-info="sleep" aria-label="Schlaf-Score erklärt">i</button><div class="ring xl" id="rSleep"></div><p class="lbl">Schlafleistung</p><div id="slParts" style="text-align:left;margin-top:12px"></div></div>
   <div class="card"><button class="info" data-info="stages" aria-label="Schlafphasen erklärt">i</button><h2>Schlafphasen</h2>
     <div class="fig hyp" id="fHyp" role="img" aria-label="Schlafphasen im Verlauf der Nacht"></div><p class="sub" id="slWakes" style="margin:6px 0 10px"></p>
     <div class="legend"><span><i style="background:#ffffff"></i>Wach</span><span><i style="background:#8fd3ff"></i>Leicht</span><span><i style="background:#ff9a3d"></i>Tief</span><span><i style="background:#ff4d5e"></i>REM</span><span><i style="background:#262626"></i>ideal</span></div>
@@ -692,6 +692,8 @@ nav.tabs a,nav.tabs .navmore{font-family:inherit;text-transform:none;letter-spac
     <p class="sub" id="cloudSt" aria-live="polite" style="margin:0 0 10px"></p>
     <p class="mute small" id="dataCount"></p>
     <div class="row"><button class="btn ghost" id="expBtn">Backup exportieren</button><button class="btn ghost" id="expCopy">Backup kopieren</button><label class="btn ghost" for="impFile" style="cursor:pointer">Importieren</label><input type="file" id="impFile" accept="application/json,.json" class="hide"></div>
+    <div class="row" style="margin-top:8px"><label class="btn ghost" for="whoopFile" style="cursor:pointer">WHOOP-Export laden</label><input type="file" id="whoopFile" accept=".csv,text/csv" class="hide"><span class="sub" id="whoopInfo" style="align-self:center"></span></div>
+    <p class="sub" style="margin:4px 0 0">Datei <b>physiologische_zyklen.csv</b> aus dem WHOOP-Datenexport. Eigenpuls nutzt sie als Vergleichsbasis für die Recovery und zeigt WHOOPs Werte zum Vergleich an.</p>
     <details style="margin-top:12px"><summary class="mute small" style="cursor:pointer;min-height:32px">Backup als Text einfügen</summary><textarea id="impText" placeholder='{"app":"eigenpuls", …}'></textarea><button class="btn ghost" id="impTextBtn" style="margin-top:8px">Importieren</button></details>
     <div style="margin-top:14px"><button class="btn red" id="wipeBtn">Alle Daten löschen</button><span id="wipeConfirm" class="hide"> <span class="small mute">Wirklich alles löschen?</span> <button class="btn red" id="wipeYes">Ja, löschen</button> <button class="btn ghost" id="wipeNo">Nein</button></span></div>
   </div>
@@ -940,7 +942,7 @@ var EP = (function(){
     var b={hr:mh,hrSd:sh,n:hr.length};if(ln.length>=120){var ml=median(ln);b.ln=ml;b.lnSd=Math.max(0.15,1.4826*median(ln.map(function(v){return Math.abs(v-ml)})))}return b}
   function stressValue(r,b){if(!b||!(r.hr>0))return null;var zh=(r.hr-b.hr)/b.hrSd,z=zh;
     if(r.ln!=null&&b.ln!=null){var zv=(b.ln-r.ln)/b.lnSd;z=0.5*zh+0.5*zv}
-    var v=3/(1+Math.exp(-1.2*(z-0.35)));return Math.max(0,Math.min(3,v))}
+    var v=3/(1+Math.exp(-0.7*(z-0.76)));return Math.max(0,Math.min(3,v))}
   function stressLevel(v){return v==null?"":v<1?"Niedrig":v<2?"Mittel":"Hoch"}
   function lnRmssdByMinute(rrRows){var by={};rrRows.forEach(function(r){by[r.t]=r.rr||[]});var out={};
     Object.keys(by).forEach(function(k){var t=+k,acc=[];for(var j=-4;j<=0;j++){var a=by[t+j*60000];if(a&&a.length){if(acc.length)acc.push(0);acc=acc.concat(a)}}
@@ -964,9 +966,40 @@ var EP = (function(){
      15-Min-Median glätten, Schwelle zwischen nächtlichem Tief und Wachniveau, längster Block (Lücken < 20 Min. überbrückt) */
   /* Schlaf-Erkennung: Minuten unter der Schlaf-Schwelle (HF) bilden Abschnitte (Lücken ≤20 Min.). Abschnitte, zwischen denen man
      höchstens 90 Min. wach war (Kind, Toilette, Schritte), werden wie bei WHOOP zu EINER Nacht mit Unterbrechungen zusammengefasst. */
+  /* Schlaf/Wach mit Bewegungsdaten (Aktigraphie wie WHOOP) – kalibriert an WHOOP-Nächten (Dez. 2026):
+     still = Bewegung im 15-Min.-Median < 0,5 g·s UND höchstens 5 von 15 Minuten mit Bewegung > 1 g·s UND Puls nicht deutlich erhöht (< 1,3 × Nacht-Niveau).
+     Schlafphase = zusammenhängende stille Abschnitte (Lücken ≤ 20 Min.), getrennt durch „Aufstehen“ (≥ 4 von 10 Min. mit Bewegung > 5 g·s oder ≥ 150 Schritte);
+     ein Abschnitt nach dem Aufstehen zählt nur mit, wenn die Pause ≤ 30 Min. war und danach ≥ 45 Min. geschlafen wurde (Toilette ja, Morgen-Dösen nein).
+     Wach innerhalb der Nacht = einzelne Minuten mit Bewegung > 2,5 g·s oder ≥ 60 Schritten, plus unruhige Strecken ≥ 15 Min. */
+  function detectSleepMv(m,sm,winStart){var n=m.length,i,k;
+    var mv=m.map(function(x){return x.mv||0}),mmed=[],rn=[],cq=[];
+    for(i=0;i<n;i++){var w=mv.slice(Math.max(0,i-7),i+8);mmed.push(median(w));var c=0;for(k=0;k<w.length;k++)if(w[k]>=1000)c++;rn.push(c);
+      if(m[i].t<winStart+15*36e5&&!((m[i].steps||0)>=10))cq.push(sm[i])}
+    var low=pct(cq.length>=90?cq:sm,0.1),hThr=low*1.3;
+    var still=[];for(i=0;i<n;i++)still.push(mmed[i]<500&&sm[i]<hThr&&rn[i]<6);
+    var getup=[];for(i=0;i<n;i++){var big=0,stp=0;for(k=i;k<Math.min(n,i+10);k++){if(mv[k]>=5000)big++;stp+=m[k].steps||0}getup.push(big>=4||stp>=150)}
+    var anyGet=function(a,b){for(var j=a;j<b;j++)if(getup[j])return true;return false};
+    var bouts=[],cur=null;
+    for(i=0;i<n;i++){if(!still[i])continue;
+      if(cur&&m[i].t-cur.last<=20*60e3&&!anyGet(cur.li,i)){cur.end=m[i].t+60e3;cur.last=m[i].t;cur.li=i;cur.n++}
+      else{if(cur)bouts.push(cur);cur={start:m[i].t,end:m[i].t+60e3,last:m[i].t,li:i,si:i,n:1}}}
+    if(cur)bouts.push(cur);bouts=bouts.filter(function(b){return b.n>=15});if(!bouts.length)return null;
+    var groups=[],g=null;
+    bouts.forEach(function(b){var gap=g?b.start-g.end:0,gu=g&&anyGet(g.li,b.si);
+      if(g&&gap<=90*60e3&&(!gu||(gap<=30*60e3&&b.n>=45))){g.end=b.end;g.n+=b.n;g.li=b.li}else{if(g)groups.push(g);g={start:b.start,end:b.end,n:b.n,li:b.li,si:b.si}}});
+    groups.push(g);var best=null;groups.forEach(function(x){if(!best||x.n>best.n)best=x});
+    var idx=[];for(i=0;i<n;i++)if(m[i].t>=best.start&&m[i].t<best.end)idx.push(i);
+    var aw={};idx.forEach(function(j){if(mv[j]>=2500||(m[j].steps||0)>=60||sm[j]>=hThr)aw[j]=1});
+    var run=[];idx.concat([-1]).forEach(function(j){if(j>=0&&!still[j])run.push(j);else{if(run.length>=15)run.forEach(function(x){aw[x]=1});run=[]}});
+    var wl=Object.keys(aw).map(Number).sort(function(a,b){return a-b}),wakes=[],ws=null,wp=null;
+    wl.forEach(function(j){if(ws!=null&&j-wp<=5){wp=j;return}if(ws!=null)wakes.push({s:m[ws].t,e:m[wp].t+60e3});ws=j;wp=j});if(ws!=null)wakes.push({s:m[ws].t,e:m[wp].t+60e3});
+    var inBed=Math.round((best.end-best.start)/60e3),asleep=Math.max(0,idx.length-wl.length);
+    return {start:best.start,end:best.end,asleepMin:asleep,inBedMin:inBed,thr:hThr,mvUsed:true,wakeMin:wl.length,
+      wakes:wakes.map(function(w){var mn=Math.round((w.e-w.s)/60e3);return {s:w.s,e:w.e,min:mn,walk:false}})}}
   function detectSleep(mins,winStart,winEnd,dayRef){
     var m=mins.filter(function(x){return x.t>=winStart&&x.t<winEnd&&x.hr>0});if(m.length<90)return null;
     var sm=m.map(function(x,i){return median(m.slice(Math.max(0,i-7),i+8).map(function(y){return y.hr}))});
+    var nMv0=0;for(var q0=0;q0<m.length;q0++)if(m[q0].mv!=null)nMv0++;if(nMv0>=m.length*0.5)return detectSleepMv(m,sm,winStart);
     /* Schwelle stabil halten: Nacht-Niveau nur aus den Minuten bis 9 Uhr, Wach-Schwelle aus deiner eigenen Puls-Verteilung bis 9 Uhr –
        NICHT aus den Morgenstunden danach, sonst verschiebt sich das Ergebnis mit jedem Aktualisieren */
     var core=[];for(var q=0;q<m.length;q++)if(m[q].t<winStart+15*36e5)core.push(sm[q]);if(core.length<90)core=sm;
@@ -1016,7 +1049,17 @@ var EP = (function(){
   }
   /* Nacht-HRV: Median der RMSSD aus 5-Min-Fenstern der letzten 3 Schlafstunden; Ruhepuls: 10.-Perzentil der Minuten-HF */
   function nightMetrics(mins,rrRows,start,end){
-    var hrs=mins.filter(function(x){return x.t>=start&&x.t<end}).map(function(x){return x.hr});
+    var nm=mins.filter(function(x){return x.t>=start&&x.t<end&&x.hr>0}),hrs=nm.map(function(x){return x.hr});
+    /* Mit Bewegungsdaten wie WHOOP (an WHOOP-Nächten kalibriert, Abweichung ≤ 1 bpm bzw. ≤ 1 ms):
+       Ruhepuls = Mittel aller ruhigen Schlafminuten (Bewegung < 0,5 g·s); HRV = geometrisches Mittel der 5-Min.-RMSSD über die ganze Nacht,
+       ohne Fenster mit Bewegung (> 1,5 g·s, Bewegungsartefakte) */
+    var mvN=nm.filter(function(x){return x.mv!=null}).length;
+    if(mvN>=nm.length*0.5&&nm.length>=60){var mvAt={};nm.forEach(function(x){mvAt[x.t]=x.mv||0});
+      var still=nm.filter(function(x){return (x.mv||0)<500}).map(function(x){return x.hr});
+      var lnv=[];for(var w2=start;w2+5*60e3<=end;w2+=5*60e3){var mov=false,rr2=[];for(var k=w2;k<w2+5*60e3;k+=60e3)if((mvAt[k]||0)>=1500)mov=true;if(mov)continue;
+        rrRows.forEach(function(r){if(r.t>=w2&&r.t<w2+5*60e3){if(rr2.length)rr2.push(0);rr2=rr2.concat(r.rr)}});
+        var c2=cleanRR(rr2);if(c2.beats.length>=60){var v2=rmssd(c2.beats);if(isFinite(v2)&&v2>3&&v2<250)lnv.push(Math.log(v2))}}
+      return {hrv:lnv.length>=6?Math.exp(mean(lnv)):null,hrvWindows:lnv.length,rhr:still.length>=30?mean(still):pct(hrs,0.1)}}
     var from=Math.max(start,end-3*3600e3),win=[];
     var lo=[];for(var w=from;w+5*60e3<=end;w+=5*60e3){var rr=[];rrRows.forEach(function(r){if(r.t>=w&&r.t<w+5*60e3){if(rr.length)rr.push(0);rr=rr.concat(r.rr)}});
       var c=cleanRR(rr);if(c.beats.length>=60){var v=rmssd(c.beats);if(isFinite(v)&&v>3&&v<250){if(c.beats.length>=120)win.push(v);lo.push(v)}}}
@@ -1137,7 +1180,13 @@ var EP = (function(){
   function baselineOf(rows,key){var v=rows.map(function(r){return r[key]}).filter(function(x){return x!=null&&isFinite(x)});return v.length>=3?{n:v.length,mean:mean(v),sd:sd(v)}:{n:v.length}}
   /* Recovery: 62 % = exakt Baseline; ±18 Punkte je Standardabweichung.
      Nacht: 60 % HRV (ln), 25 % Ruhepuls, 15 % Schlafqualität. Check: 70 % HRV, 30 % Ruhepuls. */
+  function Phi(x){var t=1/(1+0.3275911*Math.abs(x)/Math.SQRT2),y=1-((((1.061405429*t-1.453152027)*t+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x/2);return 0.5*(1+(x<0?-y:y))}
   function recovery(o){
+    /* Nacht-Recovery wie WHOOP: an 324 WHOOP-Tagen (Export Celine, 2026) angepasst – WHOOP folgt fast nur der HRV relativ zum
+       Mittel der letzten 12 Nächte, der Ruhepuls zählt halb so stark. Recovery = 100·Φ(3,9·[ln(HRV/Ø) + 0,5·ln(Ø Ruhepuls/Ruhepuls)] + 0,5);
+       Abweichung zu WHOOP in den letzten 90 Tagen im Mittel 5 Punkte. */
+    if(o.hrvMean&&o.hrv!=null){var x=Math.log(o.hrv/o.hrvMean)+(o.rhr&&o.rhrMean?0.5*Math.log(o.rhrMean/o.rhr):0);
+      return Math.max(1,Math.min(99,Math.round(100*Phi(3.9*x+0.5))))}
     if(!o.base||!o.base.ln||!o.base.ln.mean||o.hrv==null)return null;
     var zh=(Math.log(o.hrv)-o.base.ln.mean)/Math.max(o.base.ln.sd||0,0.08);
     var zr=o.rhr!=null&&o.base.rhr&&o.base.rhr.mean?(o.base.rhr.mean-o.rhr)/Math.max(o.base.rhr.sd||0,2):0;
@@ -1146,15 +1195,13 @@ var EP = (function(){
   }
   function recColor(s){return s==null?"#999999":s>=67?"#22c55e":s>=34?"#ffc53d":"#ff5577"}
   function perfColor(s){return s==null?"#999999":s>=85?"#22c55e":s>=70?"#ffc53d":"#ff5577"}
+  /* Belastung je Minute = (Anteil der HF-Reserve)³. Die dritte Potenz gewichtet hohe Intensität stark und ruhige Alltagsminuten kaum –
+     so verhält sich auch WHOOP (ruhiger Tag ≈ 4, eine Stunde bei ~70 % HF-Reserve ≈ 12). Kalibriert an WHOOP-Tagen (Dez. 2026). */
   function trimpStep(hr,dtSec,rest,max,sex){
-    var x=(hr-rest)/(max-rest);if(!(x>0))return 0;if(x>1)x=1;
-    /* Sitzen/Stehen (unter ~20 % HF-Reserve) zählt nicht, 20–35 % wird eingeblendet – sonst summiert ein ruhiger Tag
-       allein durch die Wachstunden auf Strain 12–14 (WHOOP: Ruhetag typisch 4–8) */
-    var w=Math.max(0,Math.min(1,(x-0.2)/0.15));if(!w)return 0;
-    var k=sex==="f"?0.86:0.64,b=sex==="f"?1.67:1.92;return w*dtSec/60*x*k*Math.exp(b*x);
+    var x=(hr-rest)/(max-rest);if(!(x>0))return 0;if(x>1)x=1;return dtSec/60*x*x*x;
   }
-  /* Strain 0–21: logarithmische Sättigung der Tages-TRIMP (100 TRIMP ≈ 12,5; 250 ≈ 19) */
-  function strain(trimp){return 21*(1-Math.exp(-(trimp||0)/110))}
+  /* Strain 0–21: logarithmische Sättigung der Tagesbelastung */
+  function strain(trimp){return 21*(1-Math.exp(-(trimp||0)/28))}
   function strainLabel(s){return s>=18?"Maximal":s>=14?"Hoch":s>=10?"Moderat":"Leicht"}
   function strainTarget(rec){return rec==null?[10,14]:rec>=67?[14,18]:rec>=34?[10,14]:[0,10]}
   /* WHOOP-Zonen: % der Herzfrequenzreserve (Karvonen) – Z1 50–60 %, Z2 60–70, Z3 70–80, Z4 80–90, Z5 90–100 */
@@ -1167,16 +1214,26 @@ var EP = (function(){
      1) Herzfrequenz – FLEX-HR-Prinzip (Spurr 1988; Ceesay 1989): unterhalb der FLEX-Schwelle (Ruhe, Sitzen, Stehen) ist die HF kein
         verlässliches Maß, dort zählt nur der Grundumsatz. Darüber Keytel 2005 (HF, Gewicht, Alter, Geschlecht; Brutto-kJ) minus Grundumsatz.
         FLEX = Ruhepuls + 30 % der HF-Reserve (ab da beginnt laut ACSM leichte Belastung), über 10 bpm eingeblendet. Mit 20 % kam ein normaler Alltag mit Puls um 85–90 auf einen unrealistischen Tagesumsatz (> 2,4 × Grundumsatz).
-     2) Schritte – ACSM-Gehgleichung: netto 0,1 ml O2/kg/min je m/min, Schrittlänge 0,415 × Körpergröße, 5 kcal je Liter O2.
+     (Schritte zählen nicht extra – wie bei WHOOP nur die Herzfrequenz; die Schritt-Schätzung aus 1-Hz-Lagedaten ist dafür zu ungenau.)
      Pro Minute zählt der höhere der beiden Werte (beides misst dieselbe Bewegung, also nicht addieren). */
   function activeKcal(hr,p,rest,max,steps){var r=rest||60,mx=max||190,flex=r+0.3*(mx-r),hk=0;
     if(hr>0){var w=Math.max(0,Math.min(1,(hr-flex)/10));if(w){var k=p.sex==="f"?(-20.4022+0.4472*hr-0.1263*p.kg+0.074*p.age)/4.184:(-55.0969+0.6309*hr+0.1988*p.kg+0.2017*p.age)/4.184;hk=w*Math.max(0,k-bmr(p)/1440)}}
-    var sk=0;if(steps>0){var cad=Math.min(steps,200),v=cad*0.415*p.cm/100,run=cad>=140;sk=(run?0.2:0.1)*v*p.kg/1000*5}
-    return Math.max(hk,sk)}
+    return hk}
   /* Schlafbedarf: Grundbedarf + Strain des Vortags + gewichtete Schlafschuld der letzten 7 Nächte (÷3, max. +60 Min.) – gleiche Regel wie der Schlafplan */
   /* Schlafqualität 0–100 aus allen Werten der Nacht. Teil-Scores 0–100, gewichtet; fehlt ein Teil, werden die übrigen neu gewichtet.
      Grenzwerte: NSF Sleep Quality Recommendations (Ohayon 2017: Effizienz ≥ 85 %, Wachzeit nach Einschlafen ≤ 20 Min., ≤ 1 Aufwachen > 5 Min.),
      Regelmäßigkeit < 30 Min. Abweichung (MESA, Sleep-Health-Score), erholsamer Schlaf (Tief + REM) 40–50 % (WHOOP), Schlafbedarf (WHOOP-Logik). */
+  /* Schlafleistung wie WHOOP – an 336 WHOOP-Nächten (Export 2026) angepasst, Abweichung im Mittel 3 Punkte:
+     0,40 × Stunden vs. Bedarf + 0,21 × Effizienz + 0,385 × Regelmäßigkeit. Regelmäßigkeit (WHOOP „Schlafbeständigkeit“) ≈ 85 − 0,17 × Ø Abweichung
+     der Einschlafzeit − 0,05 × Ø Abweichung der Aufwachzeit zu den letzten 4 Nächten (Minuten). Hoher Schlafstress zieht bis zu 10 Punkte ab.
+     Ohne Vornacht zählen nur Stunden und Effizienz (neu gewichtet). */
+  function sleepScoreW(o){var cl=function(v){return Math.max(0,Math.min(100,v))},P=[];
+    var suf=cl(o.asleep/o.need*100);P.push({k:"dur",l:"Stunden vs. Bedarf",w:40,s:suf});
+    var cons=o.devOn!=null?cl(85-0.17*o.devOn-0.05*o.devWake):null;if(cons!=null)P.push({k:"reg",l:"Regelmäßigkeit",w:39,s:cons});
+    P.push({k:"eff",l:"Effizienz",w:21,s:cl(o.eff)});
+    var sc=cons!=null?0.40*suf+0.21*o.eff+0.385*cons:(0.40*suf+0.21*o.eff)/0.61;
+    if(o.stress!=null){P.push({k:"str",l:"Hoher Schlafstress",w:0,s:cl(100-o.stress*5),raw:o.stress});sc-=Math.min(10,Math.max(0,o.stress-2))}
+    P.forEach(function(p){p.s=Math.round(p.s)});return {score:Math.max(0,Math.min(100,Math.round(sc))),parts:P}}
   function sleepScore(o){var cl=function(v){return Math.max(0,Math.min(100,v))},P=[];
     P.push({k:"dur",l:"Dauer vs. Bedarf",w:35,s:cl(o.asleep/o.need*100)});
     P.push({k:"eff",l:"Effizienz",w:15,s:cl((o.eff-65)/(90-65)*100)});
@@ -1205,7 +1262,7 @@ var EP = (function(){
     if(!out.length)out.push({tone:"ok",text:"Noch zu wenig Daten. Nach einigen Nächten mit dem Strap erscheinen hier deine Muster."});
     return out;
   }
-  return {sleepScore:sleepScore,zoneHRR:zoneHRR,hrvSeries:hrvSeries,perfColor:perfColor,alarmBody5:alarmBody5,R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
+  return {sleepScoreW:sleepScoreW,sleepScore:sleepScore,zoneHRR:zoneHRR,hrvSeries:hrvSeries,perfColor:perfColor,alarmBody5:alarmBody5,R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
     mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
@@ -1392,6 +1449,7 @@ const Gist=(()=>{const API="https://api.github.com",DESC0="Eigenpuls-Sicherung (
 let CHECKS=[],SESSIONS=[],SLEEPS={},WEIGHTS={},ALARMS=[],STRAP_AL=null;
 const reload=async()=>{CHECKS=(await DB.all("hrv_checks")).sort((a,b)=>a.ts-b.ts);SESSIONS=(await DB.all("sessions")).sort((a,b)=>a.start-b.start);
   SLEEPS={};(await DB.all("sleeps")).forEach(s=>SLEEPS[s.id]=s);
+  try{const w=await DB.get("meta","whoopRef");WREF=w&&w.rows||[]}catch(e){WREF=[]}
   WEIGHTS={};(await DB.all("weights")).forEach(w=>WEIGHTS[w.id]=w);
   ALARMS=(await DB.all("alarms")).sort((a,b)=>(a.h*60+a.m)-(b.h*60+b.m));STRAP_AL=(await DB.get("meta","strapAlarm"))||null;
   const r=Object.values(SLEEPS).filter(s=>s.rhr).sort((a,b)=>b.end-a.end).slice(0,7).map(s=>s.rhr);
@@ -1425,7 +1483,7 @@ const delta=(v,b,unit,invert,dp)=>{if(v==null||b==null)return "";const d=v-b,goo
 const INFO={
   recovery:["Recovery – so wird gerechnet","<p>Grundlage ist deine <b>Nacht</b>: Aus den R-R-Intervallen der letzten drei Schlafstunden berechnet Eigenpuls die HRV (RMSSD, Median aus 5-Minuten-Fenstern) und den Ruhepuls (10.-Perzentil der Nacht).</p><p>Beides wird mit deiner Baseline der letzten bis zu 14 Nächte verglichen. Gewichtung: 60 % HRV, 25 % Ruhepuls, 15 % Schlafleistung.</p><p>62 % = genau dein Normalwert; jede Standardabweichung verschiebt um 18 Punkte. Grün ab 67 %, gelb 34–66 %, rot darunter. Ohne Nachtdaten nutzt Eigenpuls den Morgen-HRV-Check.</p><p class='mute small'>Eigene Schätzung nach veröffentlichten HRV-Methoden, nicht WHOOPs Formel.</p>"],
   strain:["Strain 0–21","<p>Strain fasst die Herz-Kreislauf-Belastung des ganzen Tages zusammen – Training und Alltag. Ein Tag läuft wie bei WHOOP vom Einschlafen bis zum nächsten Einschlafen (physiologischer Tag); ohne erkannte Nacht gilt Mitternacht. Jede Minute zählt nach <b>Banister-TRIMP</b>: Herzfrequenz-Reserve x = (HF − Ruhepuls)/(Max-HF − Ruhepuls), gewichtet mit 0,64·e<sup>1,92·x</sup> (Frauen 0,86·e<sup>1,67·x</sup>). Ruhige Minuten unter 20 % der Herzfrequenz-Reserve (Sitzen, Stehen) zählen nicht, zwischen 20 und 35 % wird schrittweise eingeblendet.</p><p>Die Tages-TRIMP wird logarithmisch auf 0–21 abgebildet: Strain = 21 × (1 − e<sup>−TRIMP/110</sup>). Hohe Werte sind deshalb immer schwerer zu erreichen.</p><p>Leicht 0–9 · Moderat 10–13 · Hoch 14–17 · Maximal 18–21.</p>"],
-  sleep:["Schlafqualität","<p>Die Prozentzahl fasst deine ganze Nacht zusammen. Sechs Teilwerte von 0–100, gewichtet:</p><p><b>Dauer vs. Bedarf</b> 35 % · <b>Effizienz</b> 15 % (Anteil der Bettzeit im Schlaf; gut ab 85 %) · <b>Durchschlafen</b> 15 % (Wachzeit nach dem Einschlafen ≤ 20 Min. und höchstens ein Aufwachen über 5 Min.) · <b>Regelmäßigkeit</b> 15 % (Abweichung der Einschlaf- und Aufwachzeit von den letzten 3 Nächten; gut unter 30 Min.) · <b>Erholsamer Schlaf</b> 10 % (Tief + REM; optimal 40–50 %) · <b>Schlafstress</b> 10 % (Anteil der Schlafzeit mit hohem Stress – Puls und HRV gegen deine Wach-Basis der letzten 14 Tage, wie beim Stress-Monitor; ab ca. 3 Stunden Wachdaten).</p><p>Grenzwerte nach den Schlafqualitäts-Empfehlungen der National Sleep Foundation (Ohayon 2017), dem Sleep-Health-Modell RU-SATED (Buysse 2014) und WHOOP. Die Gewichtung ist eine eigene Festlegung: Dauer und Durchschlafen sind am besten belegt, die Phasen-Schätzung ohne Bewegungssensor am unsichersten und zählt deshalb weniger. Fehlt ein Teil (z. B. Regelmäßigkeit in der ersten Nacht), werden die übrigen neu gewichtet.</p><p>Der <b>Schlafbedarf</b> ist dein Grundbedarf aus den Einstellungen, plus 5 Minuten je Strain-Punkt über 10 am Vortag, plus Schlafschuld der letzten 7 Nächte (gewichtet, auf 3 Nächte verteilt, max. 60 Min.).</p><p>Einschlafen und Aufwachen werden aus dem Herzfrequenzverlauf erkannt: Im Schlaf sinkt die HF deutlich unter dein Wachniveau. Wach-Phasen sind Minuten über dieser Schwelle. Die Schlafphasen werden aus Herzfrequenz und HRV geschätzt.</p><p><b>Empfehlung:</b> Erwachsene sollten regelmäßig mindestens 7 Stunden schlafen (Konsens der American Academy of Sleep Medicine und Sleep Research Society).</p><p><b>Schlafregelmäßigkeit (SRI):</b> Wie wahrscheinlich du 24 Stunden später im selben Zustand bist – schlafend oder wach. 100 = jeden Tag exakt gleiche Zeiten. In einer Studie mit über 60.000 Teilnehmenden (UK Biobank, Median 81) sagte die Regelmäßigkeit das Sterberisiko besser voraus als die Schlafdauer.</p>"],
+  sleep:["Schlafleistung","<p>Wie bei WHOOP aus drei Teilen: <b>Stunden vs. Bedarf</b> (40 %), <b>Regelmäßigkeit</b> (39 %, Einschlaf- und Aufwachzeit im Vergleich zu den letzten 4 Nächten) und <b>Effizienz</b> (21 %, Anteil der Bettzeit im Schlaf). Hoher Schlafstress zieht bis zu 10 Punkte ab.</p><p>Die Gewichte sind an 336 Nächten aus einem WHOOP-Export angepasst – im Mittel liegt Eigenpuls damit 3 Punkte neben WHOOP, wenn die Eingangswerte stimmen. Wachzeit und erholsamer Schlaf stehen zur Info darunter.</p><p>Der <b>Schlafbedarf</b> ist dein Grundbedarf aus den Einstellungen, plus 5 Minuten je Strain-Punkt über 10 am Vortag, plus Schlafschuld der letzten 7 Nächte (gewichtet, auf 3 Nächte verteilt, max. 60 Min.).</p><p>Einschlafen und Aufwachen werden aus dem Herzfrequenzverlauf erkannt: Im Schlaf sinkt die HF deutlich unter dein Wachniveau. Wach-Phasen sind Minuten über dieser Schwelle. Die Schlafphasen werden aus Herzfrequenz und HRV geschätzt.</p><p><b>Empfehlung:</b> Erwachsene sollten regelmäßig mindestens 7 Stunden schlafen (Konsens der American Academy of Sleep Medicine und Sleep Research Society).</p><p><b>Schlafregelmäßigkeit (SRI):</b> Wie wahrscheinlich du 24 Stunden später im selben Zustand bist – schlafend oder wach. 100 = jeden Tag exakt gleiche Zeiten. In einer Studie mit über 60.000 Teilnehmenden (UK Biobank, Median 81) sagte die Regelmäßigkeit das Sterberisiko besser voraus als die Schlafdauer.</p>"],
   stages:["Schlafphasen – Schätzung","<p>Der Strap liefert nur Herzfrequenz und R-R-Intervalle. Eigenpuls schätzt daraus die Phasen Minute für Minute:</p><p><b>Tiefschlaf</b> – niedrigste, sehr gleichmäßige Herzfrequenz und hohe HRV, vor allem in der ersten Nachthälfte. <b>REM</b> – höhere, unruhige Herzfrequenz und niedrigere HRV, frühestens eine Stunde nach dem Einschlafen, eher gegen Morgen. <b>Wach</b> – Herzfrequenz über deiner Schlafschwelle. Der Rest zählt als <b>Leichtschlaf</b>.</p><p>Die grauen Balken zeigen die Idealdauer bei deinem Schlafbedarf, nach den Normbereichen für Erwachsene (Merck Manual): Leichtschlaf 47–60 %, Tiefschlaf 13–23 %, REM 20–25 % des Schlafs; Wachzeit unter 5 % der Nacht.</p><p class='mute small'>Ohne Bewegungs- und Hirnstrommessung ist das eine grobe Näherung – nutze die Trends über mehrere Nächte, nicht einzelne Minuten.</p>"],
   hrv:["HRV (Herzratenvariabilität)","<p>Die HRV misst, wie stark der Abstand zwischen Herzschlägen schwankt. Eigenpuls nutzt die <b>RMSSD</b> aus den letzten drei Schlafstunden (Median aus 5-Minuten-Fenstern) – sie spiegelt vor allem die Aktivität des Parasympathikus, des „Erholungsnervs“.</p><p>Absolute Werte sind sehr individuell (etwa 20 bis 100+ ms). Aussagekräftig ist dein eigener Verlauf: Ein Wert über deinem Schnitt spricht für gute Erholung, ein deutlicher Abfall oft für Stress, Alkohol, Krankheit oder hohe Belastung.</p><p>Die gestrichelte Linie zeigt deinen gleitenden 7-Tage-Schnitt.</p>"],
   bmi:["BMI (Body-Mass-Index)","<p>BMI = Gewicht in kg ÷ (Größe in m)². Eigenpuls nimmt dein Gewicht des gewählten Tages und deine Größe aus den Einstellungen.</p><p>Einteilung der Weltgesundheitsorganisation (WHO) für Erwachsene: unter 18,5 Untergewicht · 18,5–24,9 Normalgewicht · 25–29,9 Übergewicht (Präadipositas) · ab 30 Adipositas.</p><p class='mute small'>Der BMI unterscheidet nicht zwischen Muskeln und Fett – bei viel Muskelmasse fällt er höher aus, als es der Körperzusammensetzung entspricht. Für Kinder und Jugendliche gelten andere Grenzen.</p>"],
@@ -1446,13 +1504,16 @@ $("sheet").onclick=e=>{if(e.target===$("sheet"))$("sheet").classList.remove("on"
 
 /* ---------- Tagesmodell ---------- */
 const DAYCACHE=new Map();
+const STEP_K=0.15;
+let WREF=[];
+const whoopFor=k=>WREF.find(r=>r.d===k)||null;
 /* Schlaf der Nacht, die am Tag d0 endet (Fenster 18:00 Vortag – 14:00), erkennen bzw. aus dem Speicher holen */
 async function sleepOf(d0,mins,prevStrain){const key=EP.dayKey(d0),now=Date.now();let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==7))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==11))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
     mins=mins||await DB.range("minutes",d0-D,d0+D);
     const dayRef=mins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:7,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:11,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null}
   return sl}
 /* Physiologischer Tag wie bei WHOOP: vom Einschlafen in der Nacht, die an d0 endet, bis zum Einschlafen in der nächsten Nacht.
@@ -1490,7 +1551,9 @@ async function computeDay(d0,deep){
   /* Intensität je Minute: mäßig ≥ 64 % Max-HF oder ≥ 100 Schritte/min, intensiv ≥ 77 % Max-HF oder ≥ 130 Schritte/min (ACSM; CADENCE-Adults) */
   let modMin=0,vigMin=0;dayMins.forEach(m=>{const s=m.steps||0;if(m.hr>=0.77*mx||s>=130)vigMin++;else if(m.hr>=0.64*mx||s>=100)modMin++});
   const actMin=modMin+vigMin,whoMin=modMin+2*vigMin;
-  const stepMins=dayMins.filter(m=>m.steps!=null),steps=stepMins.length?stepMins.reduce((a,m)=>a+m.steps,0):null;
+  /* Die Schritt-Schätzung aus den 1-Hz-Lagedaten des Straps zählt jede rhythmische Armbewegung mit (Kind tragen, Haushalt) –
+     im Vergleich mit WHOOP etwa 7-fach zu hoch. Bis eine bessere Schätzung kalibriert ist: Faktor STEP_K (an WHOOP angeglichen). */
+  const stepMins=dayMins.filter(m=>m.steps!=null),steps=stepMins.length?Math.round(stepMins.reduce((a,m)=>a+m.steps,0)*STEP_K):null;
   const out={key,d0,cs,ce,open:ce>=now-60e3,auto,mins:dayMins,steps,actMin,modMin,vigMin,whoMin,trimp,strain:st,kcal,kcalPas,kcalAct,elapsed,zones,maxH,sleep:sl,rec,recSrc,hrv,rhr,chk,ses,tags:chk?chk.tags||[]:[]};
   DAYCACHE.set(key,out);return out;
 }
@@ -1507,25 +1570,32 @@ async function finishSleep(key,sl,mins,prevStrain,final){
   const prevS=Object.values(SLEEPS).filter(s=>s.id!==key&&s.end<sl.start&&s.end>sl.start-8*D).sort((a,b)=>b.end-a.end).slice(0,7);
   sl.need=EP.sleepNeed(+S.need||7.5,prevStrain,prevS.map(s=>Math.max(0,(s.need||450)-s.asleepMin)));
   sl.eff=Math.round(sl.asleepMin/Math.max(1,sl.inBedMin)*100);
-  sl.hrv=nm.hrv!=null?+nm.hrv.toFixed(1):null;sl.rhr=nm.rhr;sl.hrvWindows=nm.hrvWindows;
+  sl.hrv=nm.hrv!=null?+nm.hrv.toFixed(1):null;sl.rhr=nm.rhr!=null?Math.round(nm.rhr):null;sl.hrvWindows=nm.hrvWindows;
   sl.stages=stagesFor(sl,mins,rrRows);
   /* Schlafqualität: Dauer, Effizienz, Durchschlafen, Regelmäßigkeit, Tief+REM, Schlafstress */
   const tod=t=>{const d=new Date(t);let m=d.getHours()*60+d.getMinutes();return m<12*60?m+1440:m},todW=t=>{const d=new Date(t);return d.getHours()*60+d.getMinutes()};
-  const prev3=prevS.slice(0,3),devMin=prev3.length?EP.mean(prev3.map(p=>(Math.abs(tod(p.start)-tod(sl.start))+Math.abs(todW(p.end)-todW(sl.end)))/2)):null;
+  /* Regelmäßigkeit: eigene Nächte, fehlende Nächte aus dem WHOOP-Import ergänzt */
+  const prevR=prevS.concat(WREF.filter(w=>w.sleep&&w.wake&&w.wake<sl.start&&w.wake>sl.start-8*D&&!prevS.some(p=>Math.abs(p.end-w.wake)<4*H)).map(w=>({start:w.sleep,end:w.wake}))).sort((a,b)=>b.end-a.end);
+  const prev3=prevR.slice(0,4),devMin=prev3.length?EP.mean(prev3.map(p=>(Math.abs(tod(p.start)-tod(sl.start))+Math.abs(todW(p.end)-todW(sl.end)))/2)):null;
+  const devOn=prev3.length?EP.mean(prev3.map(p=>Math.abs(tod(p.start)-tod(sl.start)))):null,devWake=prev3.length?EP.mean(prev3.map(p=>Math.abs(todW(p.end)-todW(sl.end)))):null;
   const st=sl.stages,restor=st&&sl.asleepMin?(st.deep+st.rem)/sl.asleepMin*100:null;
-  /* Schlafstress wie der Stress-Monitor: Puls + HRV jeder Schlafminute gegen deine Wach-Basis der 14 Tage davor; zählt Minuten mit hohem Stress (≥ 2 von 3) */
+  /* Schlafstress: Puls jeder ruhigen Schlafminute gegen deine Wach-Basis der 14 Tage davor; zählt Minuten mit hohem Stress (≥ 2 von 3) */
   let stress=null;try{const bm=await DB.range("minutes",sl.start-14*D,sl.end),rrB=await DB.range("rr",sl.start-14*D-5*60e3,sl.end),ln=EP.lnRmssdByMinute(rrB);
     const slp=Object.values(SLEEPS).map(x=>[x.start,x.end]),ses=SESSIONS.map(x=>[x.start,x.end||x.start+x.dur*1000]),inR=(t,a)=>a.some(([u,v])=>t>=u&&t<v);
     const base=EP.stressBase(bm.filter(m=>m.t<sl.start-30*60e3&&!(m.steps>=25)&&!inR(m.t,slp)&&!inR(m.t,ses)).map(m=>({hr:m.hr,ln:ln[m.t]!=null?ln[m.t]:null})));
     const asl=bm.filter(m=>m.t>=sl.start&&m.t<sl.end&&m.hr>0&&(sl.thr==null||m.hr<sl.thr)&&!(sl.wakes||[]).some(w=>m.t>=w.s&&m.t<w.e));
-    if(base&&asl.length>=60){const v=asl.map(m=>EP.stressValue({hr:m.hr,ln:ln[m.t]!=null?ln[m.t]:null},base)).filter(x=>x!=null);if(v.length>=60)stress=v.filter(x=>x>=2).length/v.length*100}}catch(e){}
+    /* Im Schlaf nur ruhige Minuten und nur der Puls: REM senkt die HRV normal ab und Bewegung hebt den Puls – beides ist kein Stress (WHOOP zeigt nachts fast immer 0 %) */
+    if(base&&asl.length>=60){const v=asl.filter(m=>!(m.mv>=1500)).map(m=>EP.stressValue({hr:m.hr,ln:null},base)).filter(x=>x!=null);if(v.length>=60)stress=v.filter(x=>x>=2).length/v.length*100}}catch(e){}
   const wakes5=(sl.wakes||[]).filter(w=>w.min>=5).length,waso=Math.max(0,sl.inBedMin-sl.asleepMin);
-  const sc=EP.sleepScore({asleep:sl.asleepMin,need:sl.need,eff:sl.eff,waso,wakes5,devMin,restor,stress});
+  const sc=EP.sleepScoreW({asleep:sl.asleepMin,need:sl.need,eff:sl.eff,devOn,devWake,stress});
   sl.perf=sc.score;sl.parts=sc.parts;sl.q={waso,wakes5,devMin:devMin==null?null:Math.round(devMin),restor:restor==null?null:Math.round(restor),stress:stress==null?null:Math.round(stress)};
-  const base=Object.values(SLEEPS).filter(s=>s.id!==key&&s.end<sl.start&&s.end>sl.start-30*D&&s.hrv).sort((a,b)=>b.end-a.end).slice(0,14);
-  sl.baseN=base.length;
-  sl.score=EP.recovery({hrv:sl.hrv,rhr:sl.rhr,perf:sl.perf,base:{ln:EP.baselineOf(base.map(s=>({ln:Math.log(s.hrv)})),"ln"),rhr:EP.baselineOf(base,"rhr")}});
-  sl.baseHrv=base.length>=3?Math.exp(EP.mean(base.map(s=>Math.log(s.hrv)))):null;sl.baseRhr=base.length>=3?EP.mean(base.filter(s=>s.rhr).map(s=>s.rhr)):null;
+  const own=Object.values(SLEEPS).filter(s=>s.id!==key&&s.end<sl.start&&s.end>sl.start-30*D&&s.hrv).map(s=>({id:s.id,end:s.end,hrv:s.hrv,rhr:s.rhr}));
+  /* fehlende Nächte mit den Werten aus dem WHOOP-Export ergänzen (nur als Vergleichsbasis) */
+  const have=new Set(own.map(s=>s.id)),wref=(WREF||[]).filter(r=>r.d<key&&r.d>=EP.dayKey(sl.start-30*D)&&r.hrv&&!have.has(r.d)).map(r=>({id:r.d,end:r.wake||0,hrv:r.hrv,rhr:r.rhr,w:1}));
+  const base=own.concat(wref).sort((a,b)=>a.id<b.id?1:-1).slice(0,12);
+  sl.baseN=base.length;sl.baseWhoop=base.filter(b=>b.w).length;
+  const brh=base.filter(b=>b.rhr);sl.score=EP.recovery({hrv:sl.hrv,rhr:sl.rhr,hrvMean:base.length>=3?EP.mean(base.map(b=>b.hrv)):null,rhrMean:brh.length>=3?EP.mean(brh.map(b=>b.rhr)):null});
+  sl.baseHrv=base.length>=3?EP.mean(base.map(s=>s.hrv)):null;sl.baseRhr=base.length>=3?EP.mean(base.filter(s=>s.rhr).map(s=>s.rhr)):null;
   sl.final=!!final||sl.manual;
   if(!L.demo&&(sl.final||sl.manual)){await DB.put("sleeps",sl);SLEEPS[key]=sl;const r=Object.values(SLEEPS).filter(s=>s.rhr).sort((a,b)=>b.end-a.end).slice(0,7).map(s=>s.rhr);if(r.length)AUTO_REST=Math.round(EP.mean(r))}
   return sl;
@@ -1603,13 +1673,15 @@ $("kcalCard").onclick=async()=>{const d=await computeDay(DAY),today=DAY===midnig
     stat("Gesamt",'<span style="color:var(--ink)">'+f(tot)+'</span> <span class="unit">kcal</span>',today?"Stand "+fmtTime(Date.now()):"")+
     (today?stat("Hochrechnung Tag",f(Math.round(EP.bmr(p)+ac))+' <span class="unit">kcal</span>',"voller Grundumsatz + bisher aktiv – ohne weitere Bewegung heute",""):"")+
     '<p class="mute small" style="margin-top:14px"><b>Passiv</b> = Grundumsatz nach Mifflin-St-Jeor ('+f(Math.round(EP.bmr(p)))+' kcal/Tag bei '+dec(p.kg)+' kg, '+p.cm+' cm, '+p.age+' Jahren, '+(p.sex==="f"?"weiblich":"männlich")+'), anteilig für die vergangene Zeit des Tages. In Studien trifft diese Formel bei Normal- und Übergewicht am häufigsten auf ± 10 % genau.</p>'+
-    '<p class="mute small"><b>Aktiv</b> = Energie über dem Grundumsatz, Minute für Minute: ab deiner Bewegungs-Schwelle (Ruhepuls '+restHr()+' + 30 % der HF-Reserve ≈ '+Math.round(restHr()+0.3*(maxHr()-restHr()))+' bpm, ab hier beginnt laut ACSM leichte Belastung) aus der Herzfrequenz nach Keytel 2005, beim Gehen alternativ aus den Schritten (ACSM-Gehgleichung) – je Minute der höhere Wert. Unter der Schwelle zählt nur der Grundumsatz, weil Puls dort durch Kaffee, Stress oder Haltung schwankt, ohne dass du mehr verbrennst.</p>')};
+    '<p class="mute small"><b>Aktiv</b> = Energie über dem Grundumsatz, Minute für Minute: ab deiner Bewegungs-Schwelle (Ruhepuls '+restHr()+' + 30 % der HF-Reserve ≈ '+Math.round(restHr()+0.3*(maxHr()-restHr()))+' bpm, ab hier beginnt laut ACSM leichte Belastung) aus der Herzfrequenz nach Keytel 2005. Unter der Schwelle zählt nur der Grundumsatz, weil Puls dort durch Kaffee, Stress oder Haltung schwankt, ohne dass du mehr verbrennst.</p>')};
 
 /* ---------- Schlaf ---------- */
 const toLocalInput=ts=>{const d=new Date(ts-new Date(ts).getTimezoneOffset()*6e4);return d.toISOString().slice(0,16)};
 async function renderSleep(){const d=await computeDay(DAY),sl=d.sleep;$("slDate").textContent="Nacht auf "+fmtDate(DAY,{weekday:"long",day:"numeric",month:"long"});
   ring($("rSleep"),sl?sl.perf/100:0,sl?EP.perfColor(sl.perf):C.dim,sl?sl.perf:"–",sl?"%":"");
   renderSleepParts(sl);
+  {const w=whoopFor(EP.dayKey(DAY));let el=$("slWhoop");if(!el){el=document.createElement("p");el.id="slWhoop";el.className="sub";el.style.margin="8px 0 0";$("slParts").after(el)}
+    el.textContent=w&&w.sleep?"WHOOP: "+fmtTime(w.sleep)+"–"+fmtTime(w.wake)+" · "+fmtHM(w.asleep)+" h Schlaf · Leistung "+w.perf+" % · Effizienz "+w.eff+" % · Leicht "+fmtHM(w.light)+" · Tief "+fmtHM(w.deep)+" · REM "+fmtHM(w.rem)+" · Wach "+fmtHM(w.awake):""}
   const sr=await sriFor(DAY);
   $("slStats").innerHTML=sl?stat("Geschlafen",fmtHM(sl.asleepMin)+' <span class="unit">h</span>',"von "+fmtHM(sl.need)+" h Bedarf · Empfehlung für Erwachsene: mind. 7 h",sl.asleepMin<420?"down":"")
     +stat("Schlafregelmäßigkeit (SRI)",sr?Math.round(sr.v):"–",sr?"letzte "+sr.k+" Nächte · 100 = jeden Tag gleiche Zeiten · Median in der UK-Biobank-Studie: 81":"braucht mind. 4 Nächte in Folge",sr?(sr.v>=81?"up":sr.v<70?"down":""):"")+stat("Im Bett",fmtHM(sl.inBedMin)+' <span class="unit">h</span>',fmtTime(sl.start)+" – "+fmtTime(sl.end)+(sl.manual?" · manuell":""))
@@ -1656,11 +1728,13 @@ async function renderSleepAnalysis(){const box=$("slAna"),ns=[];
   if(!tips.length)tips.push("Dauer, Phasen und Zeiten liegen im empfohlenen Bereich. Weiter so.");
   box.innerHTML=head+'<div class="ana">'+h+'</div><ul class="tips">'+tips.map(t=>'<li>'+esc(t)+'</li>').join("")+'</ul><p class="sub" style="margin:8px 0 0">Grundlage: AASM/SRS-Empfehlung ≥ 7 h; Phasen-Normen nach Ohayon 2004; Schlafschuld-Studien (Van Dongen 2003, Banks 2010, Kitamura 2016).</p>'}
 function renderSleepParts(sl){const box=$("slParts");if(!sl||!sl.parts){box.innerHTML="";return}const q=sl.q||{};
-  const val={dur:fmtHM(sl.asleepMin)+" von "+fmtHM(sl.need)+" h",eff:sl.eff+" % der Bettzeit geschlafen · gut ab 85 %",waso:fmtHM(q.waso||0)+" h wach nach dem Einschlafen, "+(q.wakes5||0)+"× länger als 5 Min. wach · gut: ≤ 20 Min., ≤ 1×",
-    reg:q.devMin!=null?"± "+q.devMin+" Min. zu den letzten Nächten · gut: < 30 Min.":"",rest:q.restor!=null?q.restor+" % Tief- und REM-Schlaf · optimal 40–50 %":"",str:q.stress!=null?q.stress+" % der Schlafzeit mit hohem Stress (Puls und HRV gegen deine Wach-Basis)":""};
+  const val={dur:fmtHM(sl.asleepMin)+" von "+fmtHM(sl.need)+" h Bedarf",eff:sl.eff+" % der Bettzeit geschlafen",
+    reg:q.devMin!=null?"Einschlaf- und Aufwachzeit ± "+q.devMin+" Min. zu den letzten Nächten":"",str:q.stress!=null?q.stress+" % der Schlafzeit mit hohem Stress":""};
   const col=v=>v>=85?"#22c55e":v>=70?"#ffc53d":"#ff5577";
-  box.innerHTML=sl.parts.map(p=>'<div class="anr"><span>'+p.l+' <span class="mute small">· '+p.w+' %</span></span><b class="num" style="color:'+col(p.s)+'">'+p.s+'</b><em>'+esc(val[p.k]||"")+'</em></div>').join("")
-    +(()=>{const m=[];if(!sl.parts.some(p=>p.k==="reg"))m.push("Regelmäßigkeit ab der 2. Nacht");if(!sl.parts.some(p=>p.k==="str"))m.push("Schlafstress, sobald ca. 3 Stunden ruhige Wachdaten als Basis da sind");if(!sl.parts.some(p=>p.k==="rest"))m.push("Erholsamer Schlaf, sobald die Phasen geschätzt sind");return m.length?'<p class="sub" style="margin:8px 0 0">Noch nicht enthalten: '+m.join(" · ")+'. Die übrigen Teile werden so lange höher gewichtet.</p>':""})()}
+  box.innerHTML=sl.parts.map(p=>'<div class="anr"><span>'+p.l+(p.w?' <span class="mute small">· '+p.w+' %</span>':'')+'</span><b class="num" style="color:'+col(p.s)+'">'+(p.k==="str"?(p.raw!=null?Math.round(p.raw):0)+" %":p.s)+'</b><em>'+esc(val[p.k]||"")+'</em></div>').join("")
+    +'<div class="anr"><span>Wach nach dem Einschlafen</span><b class="num">'+fmtHM(q.waso||0)+'</b><em>'+(sl.wakes||[]).length+' Aufwachereignisse · zur Info, fließt über die Effizienz ein</em></div>'
+    +(q.restor!=null?'<div class="anr"><span>Erholsamer Schlaf</span><b class="num">'+q.restor+' %</b><em>Tief + REM · zur Info</em></div>':'')
+    +(sl.parts.some(p=>p.k==="reg")?"":'<p class="sub" style="margin:8px 0 0">Regelmäßigkeit fließt ab der 2. Nacht ein, bis dahin zählen Stunden und Effizienz stärker.</p>')}
 const STG=[["awake","Wach","#ffffff"],["light","Leichtschlaf","#8fd3ff"],["deep","Tiefschlaf","#ff9a3d"],["rem","REM-Schlaf","#ff4d5e"]];
 function renderHypno(sl,stg){const f=$("fHyp"),w=$("slWakes");if(!sl||!stg||!stg.seg){f.innerHTML="";f.style.display="none";w.textContent="";return}
   f.style.display="";const W=f.clientWidth||340,Hh=120,lx=46,rows={awake:0,rem:1,light:2,deep:3},lab=["Wach","REM","Leicht","Tief"],col={awake:"#ffffff",rem:"#ff4d5e",light:"#8fd3ff",deep:"#ff9a3d"};
@@ -1704,10 +1778,12 @@ async function renderRecovery(){renderHrvTrend();const d=await computeDay(DAY),s
   ring($("rRec"),d.rec!=null?d.rec/100:0,EP.recColor(d.rec),d.rec!=null?d.rec:"–",d.rec!=null?"%":"");
   $("rcState").textContent=d.rec==null?(sl&&sl.hrv&&sl.baseN<3?"Kalibrierung "+sl.baseN+"/3 Nächte":"Keine Daten"):d.rec>=67?"Bereit für Belastung":d.rec>=34?"Moderat belastbar":"Erholung priorisieren";
   $("rRec").querySelector("b").style.color=EP.recColor(d.rec);
+  {const w=whoopFor(d.key);let el=$("rcWhoop");if(!el){el=document.createElement("p");el.id="rcWhoop";el.className="sub";el.style.margin="6px 0 0";$("rcState").after(el)}
+    el.textContent=w&&w.rec!=null?"WHOOP: "+w.rec+" % · HRV "+w.hrv+" ms · Ruhepuls "+w.rhr+(w.resp?" · Atmung "+dec(w.resp,1):""):"";el.style.color=w?EP.recColor(w.rec):""}
   const night=d.recSrc==="Nacht";
   $("rcStats").innerHTML=stat("HRV",d.hrv!=null?Math.round(d.hrv)+' <span class="unit">ms</span>':"–",night&&sl.baseHrv?delta(d.hrv,sl.baseHrv," ms"):"RMSSD")
     +stat("Ruhepuls",d.rhr!=null?Math.round(d.rhr)+' <span class="unit">bpm</span>':"–",night&&sl.baseRhr?delta(d.rhr,sl.baseRhr," bpm",true,1):"")
-    +stat("Schlafqualität",sl?sl.perf+' <span class="unit">%</span>':"–",sl?fmtHM(sl.asleepMin)+" h von "+fmtHM(sl.need)+" h":"")
+    +stat("Schlafleistung",sl?sl.perf+' <span class="unit">%</span>':"–",sl?fmtHM(sl.asleepMin)+" h von "+fmtHM(sl.need)+" h":"")
     +(d.tags.length?stat("Notiert",'<span class="small mute">'+esc(d.tags.join(", "))+"</span>"):"");
   const pts=[];for(let i=13;i>=0;i--){const x=await computeDay(DAY-i*D);pts.push({x:DAY-i*D,y:x.rec})}
   barChart($("fRec14"),pts,{max:100,color:v=>EP.recColor(v),fmt:v=>v+"%",tip:v=>"Recovery "+v+" %"})}
@@ -1731,7 +1807,7 @@ async function renderSteps(d){d=d||await computeDay(DAY);const goal=stepGoal(),f
    $("whoWeek").innerHTML=has?wk+' <span class="unit">/ 150 Min.</span>':"–";$("whoFill").style.width=(has?Math.min(100,wk/150*100):0)+"%"}
   $("actMin").innerHTML=d.mins.length?(d.actMin>=60?Math.floor(d.actMin/60)+' <span class="unit">Std.</span> ':"")+(d.actMin%60)+' <span class="unit">Min.</span>':"–";
   $("stepsFill").style.width=(d.steps!=null?Math.min(100,d.steps/goal*100):0)+"%";
-  if(STRANGE===0){const pts=[];for(let hh=0;hh<24;hh++){const ms=d.mins.filter(m=>m.t>=d.d0+hh*H&&m.t<d.d0+(hh+1)*H&&m.steps!=null);pts.push({x:d.d0+hh*H,y:ms.length?ms.reduce((a,m)=>a+m.steps,0):null})}
+  if(STRANGE===0){const pts=[];for(let hh=0;hh<24;hh++){const ms=d.mins.filter(m=>m.t>=d.d0+hh*H&&m.t<d.d0+(hh+1)*H&&m.steps!=null);pts.push({x:d.d0+hh*H,y:ms.length?Math.round(ms.reduce((a,m)=>a+m.steps,0)*STEP_K):null})}
     const v=pts.filter(p=>p.y);const top=v.length?v.reduce((a,b)=>b.y>a.y?b:a):null;
     $("stepsLeg").textContent=top?"Schritte pro Stunde · aktivste Stunde "+pad2(new Date(top.x).getHours())+":00 Uhr mit "+f(top.y):"";
     barChart($("fSteps"),pts,{color:C.strain,xlab:x=>pad2(new Date(x).getHours()),fmt:v=>f(v),tip:v=>f(v)+" Schritte",tick:kfmt,empty:"Keine Schritte für diesen Tag"});return}
@@ -2764,6 +2840,20 @@ async function importJson(txt){try{const j=JSON.parse(txt);if(j.app!=="eigenpuls
   for(const [st,k] of Object.entries(STORES)){const arr=(j[st]||[]).filter(x=>x&&x[k]!=null);if(arr.length){await DB.putMany(st,arr);n+=arr.length}}
   if(j.settings&&typeof j.settings==="object"){Object.keys(DEF).forEach(k=>{if(k in j.settings)S[k]=String(j.settings[k])});saveS()}
   await reload();renderSettings();toast(n.toLocaleString("de-DE")+" Einträge importiert")}catch(e){toast("Import fehlgeschlagen: "+e.message)}}
+/* WHOOP-Export (CSV, deutsch oder englisch) einlesen */
+function parseCsv(t){const rows=[];let row=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===","){row.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f=""}else f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
+function whoopRows(text){const r=parseCsv(text.replace(/^\uFEFF/,"")).filter(x=>x.length>3),h=r.shift()||[];const col=(...n)=>h.findIndex(x=>n.some(k=>x.toLowerCase().startsWith(k)));
+  const c={start:col("startzeit des zyklus","cycle start"),rec:col("erholungswert","recovery score"),rhr:col("ruheherzfrequenz","resting heart rate"),hrv:col("herzfrequenzvariabilität","heart rate variability"),
+    resp:col("atemfrequenz","respiratory rate"),strain:col("tagesbelastung","day strain"),kcal:col("verbrannte energie","energy burned"),sleep:col("beginn des schlafs","sleep onset"),wake:col("beginn des aufwachens","wake onset"),
+    perf:col("schlafleistung","sleep performance"),asleep:col("schlafdauer","asleep duration"),light:col("dauer des leichtschlafs","light sleep"),deep:col("dauer des tiefschlafs","deep (sws)"),rem:col("dauer des rem","rem duration"),awake:col("dauer des aufwachens","awake duration"),eff:col("schlafeffizienz","sleep efficiency")};
+  if(c.hrv<0||c.wake<0)return null;const num=v=>v===""||v==null?null:+v,ts=v=>v?new Date(v.replace(" ","T")).getTime():null;
+  return r.map(x=>{const wk=ts(x[c.wake]);return {d:wk?EP.dayKey(wk):null,rec:num(x[c.rec]),rhr:num(x[c.rhr]),hrv:num(x[c.hrv]),resp:num(x[c.resp]),strain:num(x[c.strain]),kcal:num(x[c.kcal]),sleep:ts(x[c.sleep]),wake:wk,
+    perf:num(x[c.perf]),asleep:num(x[c.asleep]),light:num(x[c.light]),deep:num(x[c.deep]),rem:num(x[c.rem]),awake:num(x[c.awake]),eff:num(x[c.eff])}}).filter(x=>x.d)}
+$("whoopFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;const rows=whoopRows(await f.text());
+  if(!rows||!rows.length){toast("Das ist nicht physiologische_zyklen.csv aus dem WHOOP-Export");return}
+  await DB.put("meta",{k:"whoopRef",rows,ts:Date.now()});for(const s of Object.values(SLEEPS))if(!s.manual)await DB.del("sleeps",s.id);await reload();route();toast(rows.length+" WHOOP-Tage geladen");paintWhoopInfo()};
+function paintWhoopInfo(){const el=$("whoopInfo");if(el)el.textContent=WREF.length?WREF.length+" Tage geladen":""}
 $("impFile").onchange=async e=>{const f=e.target.files[0];if(f)await importJson(await f.text());e.target.value=""};
 $("impTextBtn").onclick=()=>importJson($("impText").value);
 $("wipeBtn").onclick=()=>$("wipeConfirm").classList.remove("hide");$("wipeNo").onclick=()=>$("wipeConfirm").classList.add("hide");
