@@ -2040,12 +2040,15 @@ async function flushHistNow(){if(!SY.buf.size)return;if(SY.est)SY.est.take().for
   await DB.putMany("minutes",mins);if(rrs.length)await DB.putMany("rr",rrs)}
 function armSyncTimeout(){const nw=Date.now();if(SY.timer&&nw-(SY.armT||0)<1000)return;SY.armT=nw;clearTimeout(SY.timer);SY.timer=setTimeout(async()=>{SY.timer=null;if(!SY.on)return;await flushHist();SY.on=false;
   if(SY.recs){await afterSync();syncUi("")}else{syncUi("Keine gespeicherten Daten erhalten. Schick mir gern den Debug-Log (Einstellungen).",null);setTimeout(()=>syncUi(""),9000)}},20000)}
-async function afterSync(){SY.lastRecs=SY.recs;await DB.put("meta",{k:"lastSync",ts:Date.now(),recs:SY.recs});
+async function afterSync(){SY.lastRecs=SY.recs;const dur=SY.t0?(Date.now()-SY.t0)/1000:null;
+  /* Messwerte zur Ladedauer: wie viel Zeit ging auf die Übertragung, wie viel aufs Quittieren */
+  if(dur)log("·","Laden fertig: "+SY.recs+" Datensätze in "+Math.round(dur)+" s ("+Math.round(SY.recs/Math.max(1,dur))+"/s), "+SY.batches+" Pakete, Quittieren gesamt "+Math.round(SY.ackMs/1000)+" s, Ø "+Math.round(SY.ackMs/Math.max(1,SY.batches))+" ms");
+  await DB.put("meta",{k:"lastSync",ts:Date.now(),recs:SY.recs,dur:dur&&Math.round(dur),batches:SY.batches,ackMs:Math.round(SY.ackMs||0)});
   if(SY.est&&SY.est.acts.length){const a=SY.est.acts.slice().sort((x,y)=>x-y),q=f=>a[Math.floor(a.length*f)].toFixed(3);log("·","Bewegung (g) Perzentile 50/75/90/99: "+q(.5)+" / "+q(.75)+" / "+q(.9)+" / "+q(.99)+" · Datensätze mit Bewegung: "+SY.motion)}
   const fromKey=EP.dayKey((SY.first||Date.now())-D);for(const s of Object.values(SLEEPS)){if(!s.manual&&s.id>=fromKey)await DB.del("sleeps",s.id)}await reload();await backfill();
   toast("Aktualisiert");const t=(location.hash||"#heute").slice(1);if(["heute","schlaf","recovery","strain","verlauf","training","stress",""].includes(t))route()}
 async function startSync(){if(!(BLE.decoder instanceof WhoopDecoder)){toast("Laden geht nur mit dem WHOOP-Decoder");return}
-  Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),lastRecs:0,pctShown:0});SY.buf.clear();syncUi("Frage gespeicherte Daten ab …",0);
+  Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),lastRecs:0,pctShown:0,t0:Date.now(),ackMs:0});SY.buf.clear();syncUi("Frage gespeicherte Daten ab …",0);
   try{await BLE.decoder.send(EP.CMD.SEND_HISTORICAL_DATA,[0])}catch(e){log("!","Sync-Start: "+e.message)}armSyncTimeout()}
 $("syncBtn").onclick=startSync;
 
@@ -2081,8 +2084,8 @@ class WhoopDecoder{constructor(){this.name="WHOOP 4.0";this.gen=4;this.seq=1;thi
     await this.postSub();
     setTimeout(()=>pushStrapAlarm(),1500)}
   onMeta(f){const m=EP.parseMeta(f.frame);log("·","Metadaten "+(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][m.kind]||m.kind)+(m.trim!=null?" trim="+m.trim:""),f.frame);
-    if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),pctShown:0});SY.buf.clear()}syncUi("Lade",0);armSyncTimeout()}
-    else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{SY.batches++;await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim)}).catch(e=>log("!","Ack: "+e.message));
+    if(m.kind===1){if(!SY.on){Object.assign(SY,{on:true,first:0,last:0,recs:0,bad:0,batches:0,motion:0,est:newEst(),pctShown:0,t0:Date.now(),ackMs:0});SY.buf.clear()}syncUi("Lade",0);armSyncTimeout()}
+    else if(m.kind===2&&m.trim!=null){if(this.vstat)log("·","Verlauf bisher: "+Object.entries(this.vstat).map(([k,v])=>k+" "+v.ok+"/"+v.n).join(", "));this.q=this.q.then(async()=>{SY.batches++;const a0=performance.now();await this.sendRaw(this.gen===5?EP.buildAck5(this.seq++,f.frame.slice(17,25)):EP.buildAck(this.seq++,m.trim),"ACK trim="+m.trim);SY.ackMs+=performance.now()-a0}).catch(e=>log("!","Ack: "+e.message));
       /* sofort quittieren, damit der Strap gleich weiterschickt; gespeichert wird gesammelt (alle ~30 Minuten Daten bzw. nach 2 s Pause) */
       clearTimeout(SY.ft);if(SY.buf.size>=30)flushHist();else SY.ft=setTimeout(flushHist,2000);armSyncTimeout()}
     else if(m.kind===3){clearTimeout(SY.ft);this.q=this.q.then(async()=>{await flushHist();clearTimeout(SY.timer);SY.timer=null;const had=SY.on;SY.on=false;syncUi("");if(had||SY.recs)await afterSync()})}}
