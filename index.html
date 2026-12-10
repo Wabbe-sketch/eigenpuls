@@ -2217,7 +2217,7 @@ function onDisc(){log("·","Verbindung getrennt");flushMinute();if(SY.on){flushH
   if(BLE.manual||S.re!=="1"){setConn("off","Verbinden");return}
   const delays=[1,2,4,8,15,30];if(BLE.tries>=delays.length){setConn("off","Getrennt – tippen");toast("Strap nicht erreichbar");return}
   const d=delays[BLE.tries++];setConn("wait","Neu verbinden …");setTimeout(()=>{if(BLE.manual)return;attach().catch(e=>{log("!","Reconnect: "+e.message);onDisc()})},d*1000)}
-async function disconnect(){BLE.manual=true;try{await BLE.decoder&&BLE.decoder.stop()}catch(e){}try{BLE.device&&BLE.device.gatt.disconnect()}catch(e){}setConn("off","Verbinden")}
+async function disconnect(){BLE.manual=true;try{if(BLE.decoder)await BLE.decoder.stop()}catch(e){}try{BLE.device&&BLE.device.gatt.disconnect()}catch(e){}setConn("off","Verbinden")}
 $("connBtn").onclick=connect;
 $("bcBtn").onclick=async()=>{if(!(BLE.decoder instanceof WhoopDecoder)){toast("Verbinde dich zuerst mit dem WHOOP-Decoder.");return}
   try{await BLE.decoder.send(EP.CMD.TOGGLE_GENERIC_HR_PROFILE,[1]);toast("HF-Broadcast eingeschaltet")}catch(e){toast("Fehlgeschlagen: "+e.message)}};
@@ -2831,7 +2831,7 @@ $("dbgCopy").onclick=async()=>{try{await navigator.clipboard.writeText("Eigenpul
 (()=>{const t=EP.hex(EP.buildCmd(8,14,[1]))==="aa0800a823080e016c935474";$("selfTest").textContent="Protokoll-Selbsttest (CRC8/CRC32 gegen Referenz-Frame): "+(t?"bestanden ✓":"FEHLGESCHLAGEN");$("selfTest").style.color=t?"":"var(--red)"})();
 
 /* Backup */
-async function backupJson(){const o={app:"eigenpuls",version:VERSION,exported:new Date().toISOString(),settings:Object.assign({},S,{icuKey:undefined,ghToken:undefined})};for(const s of Object.keys(STORES))o[s]=await DB.all(s);return JSON.stringify(o)}
+async function backupJson(){const o={app:"eigenpuls",version:VERSION,exported:new Date().toISOString(),settings:Object.assign({},S,{icuKey:undefined,ghToken:undefined,ghGist:undefined})};for(const s of Object.keys(STORES))o[s]=await DB.all(s);return JSON.stringify(o)}
 $("expBtn").onclick=async()=>{const data=await backupJson(),fn="eigenpuls-backup-"+EP.dayKey(Date.now())+".json";
   try{if(window.claude&&window.claude.use){const dl=await window.claude.use("downloads");if(dl){await dl.save({filename:fn,data});return}}}catch(e){toast("Download abgelehnt – nutze „Backup kopieren“");return}
   try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=fn;document.body.appendChild(a);a.click();a.remove();toast("Backup heruntergeladen")}catch(e){toast("Download nicht möglich – nutze „Backup kopieren“")}};
