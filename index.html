@@ -976,7 +976,9 @@ var EP = (function(){
     for(i=0;i<n;i++){var w=mv.slice(Math.max(0,i-7),i+8);mmed.push(median(w));var c=0;for(k=0;k<w.length;k++)if(w[k]>=1000)c++;rn.push(c);
       if(m[i].t<winStart+15*36e5&&!((m[i].steps||0)>=10))cq.push(sm[i])}
     var low=pct(cq.length>=90?cq:sm,0.1),hThr=low*1.3;
-    var still=[];for(i=0;i<n;i++)still.push(mmed[i]<500&&sm[i]<hThr&&rn[i]<6);
+    /* Nachts kurz aufstehen (Toilette, Kind, krank) und binnen 60 Min. wieder ruhig liegen = dieselbe Nacht mit Wachphase, nicht Schlafende (WHOOP 13.12.) */
+    /* Sehr ruhig liegen (Median-Bewegung < 300) zählt auch bei erhöhtem Puls als Schlaf – z. B. bei Fieber liegt der Nachtpuls 10–20 % höher (Abgleich WHOOP 13.12.) */
+    var still=[];for(i=0;i<n;i++)still.push(mmed[i]<500&&rn[i]<6&&(sm[i]<hThr||(mmed[i]<300&&sm[i]<low*1.5)));
     var getup=[];for(i=0;i<n;i++){var big=0,stp=0;for(k=i;k<Math.min(n,i+10);k++){if(mv[k]>=5000)big++;stp+=m[k].steps||0}getup.push(big>=4||stp>=150)}
     var anyGet=function(a,b){for(var j=a;j<b;j++)if(getup[j])return true;return false};
     var bouts=[],cur=null;
@@ -987,9 +989,11 @@ var EP = (function(){
     var groups=[],g=null;
     bouts.forEach(function(b){var gap=g?b.start-g.end:0,gu=g&&anyGet(g.li,b.si);
       if(g&&gap<=90*60e3&&(!gu||(gap<=30*60e3&&b.n>=45))){g.end=b.end;g.n+=b.n;g.li=b.li}else{if(g)groups.push(g);g={start:b.start,end:b.end,n:b.n,li:b.li,si:b.si}}});
-    groups.push(g);var best=null;groups.forEach(function(x){if(!best||x.n>best.n)best=x});
+    groups.push(g);
+    for(var gi=0;gi<groups.length-1;){var A=groups[gi],B=groups[gi+1];if(B.start-A.end<=60*60e3&&A.n>=60&&B.n>=45){A.end=B.end;A.n+=B.n;A.li=B.li;groups.splice(gi+1,1)}else gi++}
+    var best=null;groups.forEach(function(x){if(!best||x.n>best.n)best=x});
     var idx=[];for(i=0;i<n;i++)if(m[i].t>=best.start&&m[i].t<best.end)idx.push(i);
-    var aw={};idx.forEach(function(j){if(mv[j]>=2500||(m[j].steps||0)>=60||sm[j]>=hThr)aw[j]=1});
+    var aw={};idx.forEach(function(j){if(mv[j]>=2500||(m[j].steps||0)>=60||(sm[j]>=hThr&&!(mmed[j]<300&&sm[j]<low*1.5)))aw[j]=1});
     var run=[];idx.concat([-1]).forEach(function(j){if(j>=0&&!still[j])run.push(j);else{if(run.length>=15)run.forEach(function(x){aw[x]=1});run=[]}});
     var wl=Object.keys(aw).map(Number).sort(function(a,b){return a-b}),wakes=[],ws=null,wp=null;
     wl.forEach(function(j){if(ws!=null&&j-wp<=5){wp=j;return}if(ws!=null)wakes.push({s:m[ws].t,e:m[wp].t+60e3});ws=j;wp=j});if(ws!=null)wakes.push({s:m[ws].t,e:m[wp].t+60e3});
@@ -1232,7 +1236,7 @@ var EP = (function(){
     var cons=o.devOn!=null?cl(85-0.17*o.devOn-0.05*o.devWake):null;if(cons!=null)P.push({k:"reg",l:"Regelmäßigkeit",w:39,s:cons});
     P.push({k:"eff",l:"Effizienz",w:21,s:cl(o.eff)});
     var sc=cons!=null?0.40*suf+0.21*o.eff+0.385*cons:(0.40*suf+0.21*o.eff)/0.61;
-    if(o.stress!=null){P.push({k:"str",l:"Hoher Schlafstress",w:0,s:cl(100-o.stress*5),raw:o.stress});sc-=Math.min(10,Math.max(0,o.stress-2))}
+    if(o.stress!=null){P.push({k:"str",l:"Hoher Schlafstress",w:0,s:cl(100-o.stress*5),raw:o.stress});sc-=Math.min(50,0.6*Math.max(0,o.stress-2))}
     P.forEach(function(p){p.s=Math.round(p.s)});return {score:Math.max(0,Math.min(100,Math.round(sc))),parts:P}}
   function sleepScore(o){var cl=function(v){return Math.max(0,Math.min(100,v))},P=[];
     P.push({k:"dur",l:"Dauer vs. Bedarf",w:35,s:cl(o.asleep/o.need*100)});
@@ -1505,15 +1509,20 @@ $("sheet").onclick=e=>{if(e.target===$("sheet"))$("sheet").classList.remove("on"
 /* ---------- Tagesmodell ---------- */
 const DAYCACHE=new Map();
 const STEP_K=0.15;
+/* Schritte nur zählen, wo wirklich gegangen wird: Minute zählt, wenn im Fenster ±3 Min. mindestens 4 Minuten mit ≥ 30 Roh-Schritten liegen.
+   Vereinzelte „Schritte“ aus Umdrehen im Bett, Gestik oder Sofa-Unruhe fallen weg (Abgleich WHOOP: Abweichung 1.100 → 500 Schritte/Tag, kranke Tage +1.300 → +300) */
+function walkStepMap(mins){const a=mins.filter(m=>m.steps!=null).sort((x,y)=>x.t-y.t),out=new Map();
+  for(let i=0;i<a.length;i++){if(!(a[i].steps>=30))continue;let c=0;for(let j=Math.max(0,i-3);j<=Math.min(a.length-1,i+3);j++)if(a[j].steps>=30&&Math.abs(a[j].t-a[i].t)<=3*60e3)c++;if(c>=4)out.set(a[i].t,a[i].steps)}
+  return out}
 let WREF=[];
 const whoopFor=k=>WREF.find(r=>r.d===k)||null;
 /* Schlaf der Nacht, die am Tag d0 endet (Fenster 18:00 Vortag – 14:00), erkennen bzw. aus dem Speicher holen */
 async function sleepOf(d0,mins,prevStrain){const key=EP.dayKey(d0),now=Date.now();let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==11))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==13))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
     mins=mins||await DB.range("minutes",d0-D,d0+D);
     const dayRef=mins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:11,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:13,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null}
   return sl}
 /* Physiologischer Tag wie bei WHOOP: vom Einschlafen in der Nacht, die an d0 endet, bis zum Einschlafen in der nächsten Nacht.
@@ -1553,7 +1562,7 @@ async function computeDay(d0,deep){
   const actMin=modMin+vigMin,whoMin=modMin+2*vigMin;
   /* Die Schritt-Schätzung aus den 1-Hz-Lagedaten des Straps zählt jede rhythmische Armbewegung mit (Kind tragen, Haushalt) –
      im Vergleich mit WHOOP etwa 7-fach zu hoch. Bis eine bessere Schätzung kalibriert ist: Faktor STEP_K (an WHOOP angeglichen). */
-  const stepMins=dayMins.filter(m=>m.steps!=null),steps=stepMins.length?Math.round(stepMins.reduce((a,m)=>a+m.steps,0)*STEP_K):null;
+  const stepMins=dayMins.filter(m=>m.steps!=null),wsm=walkStepMap(dayMins),steps=stepMins.length?Math.round([...wsm.values()].reduce((a,v)=>a+v,0)*STEP_K):null;
   const out={key,d0,cs,ce,open:ce>=now-60e3,auto,mins:dayMins,steps,actMin,modMin,vigMin,whoMin,trimp,strain:st,kcal,kcalPas,kcalAct,elapsed,zones,maxH,sleep:sl,rec,recSrc,hrv,rhr,chk,ses,tags:chk?chk.tags||[]:[]};
   DAYCACHE.set(key,out);return out;
 }
@@ -1562,7 +1571,13 @@ function stagesFor(sl,mins,rrRows){const s=EP.stageNight(mins,rrRows,sl.start,sl
   let seg=s.seg;if(sl.wakes&&sl.wakes.length&&seg){const N=Math.round((sl.end-sl.start)/60e3),arr=new Array(N).fill(null);seg.forEach(([t,k,d])=>{for(let i=t;i<t+d&&i<N;i++)arr[i]=k});
     sl.wakes.forEach(w=>{for(let i=Math.max(0,Math.round((w.s-sl.start)/60e3));i<Math.min(N,Math.round((w.e-sl.start)/60e3));i++)arr[i]="awake"});
     seg=[];arr.forEach((k,i)=>{if(k==null)return;const L=seg[seg.length-1];if(L&&L[1]===k&&L[0]+L[2]===i)L[2]++;else seg.push([i,k,1])})}
-  return {awake:Math.max(0,sl.inBedMin-sl.asleepMin),light:Math.round(sl.asleepMin*s.frac.light),deep:Math.round(sl.asleepMin*s.frac.deep),rem:Math.round(sl.asleepMin*s.frac.rem),seg}}
+  /* Phasen aus Puls/HRV sind pro Nacht nur grob bestimmbar: Anteile 50/50 mit deinem persönlichen Mittel mischen
+     (importierte WHOOP-Nächte der letzten 90 Tage, sonst Normwerte). Abgleich Celine Dez.: Fehler Tief −40 %, REM −30 % */
+  const key=EP.dayKey(sl.end),ref=(WREF||[]).filter(r=>r.d<key&&r.d>=EP.dayKey(sl.end-90*D)&&r.light>0&&r.deep>0&&r.rem>0);
+  let P={light:EP.STAGE_IDEAL.light,deep:EP.STAGE_IDEAL.deep,rem:EP.STAGE_IDEAL.rem};
+  if(ref.length>=14){const a={light:0,deep:0,rem:0};ref.forEach(r=>{const t=r.light+r.deep+r.rem;a.light+=r.light/t;a.deep+=r.deep/t;a.rem+=r.rem/t});P={light:a.light/ref.length,deep:a.deep/ref.length,rem:a.rem/ref.length}}
+  const fr={};["light","deep","rem"].forEach(k=>fr[k]=0.5*s.frac[k]+0.5*P[k]);
+  return {awake:Math.max(0,sl.inBedMin-sl.asleepMin),light:Math.round(sl.asleepMin*fr.light),deep:Math.round(sl.asleepMin*fr.deep),rem:Math.round(sl.asleepMin*fr.rem),seg}}
 async function finishSleep(key,sl,mins,prevStrain,final){
   const rrRows=await DB.range("rr",sl.start,sl.end);
   const nm=EP.nightMetrics(mins,rrRows,sl.start,sl.end);
@@ -1584,6 +1599,7 @@ async function finishSleep(key,sl,mins,prevStrain,final){
     const slp=Object.values(SLEEPS).map(x=>[x.start,x.end]),ses=SESSIONS.map(x=>[x.start,x.end||x.start+x.dur*1000]),inR=(t,a)=>a.some(([u,v])=>t>=u&&t<v);
     const base=EP.stressBase(bm.filter(m=>m.t<sl.start-30*60e3&&!(m.steps>=25)&&!inR(m.t,slp)&&!inR(m.t,ses)).map(m=>({hr:m.hr,ln:ln[m.t]!=null?ln[m.t]:null})));
     const asl=bm.filter(m=>m.t>=sl.start&&m.t<sl.end&&m.hr>0&&(sl.thr==null||m.hr<sl.thr)&&!(sl.wakes||[]).some(w=>m.t>=w.s&&m.t<w.e));
+    /* Hoher Schlafstress drückt die Schlafleistung stark (WHOOP 13.12.: 81 % Stress → Leistung 41 %); Abzug 0,6 Punkte je % über 2 %, max. 50 */
     /* Im Schlaf nur ruhige Minuten und nur der Puls: REM senkt die HRV normal ab und Bewegung hebt den Puls – beides ist kein Stress (WHOOP zeigt nachts fast immer 0 %) */
     if(base&&asl.length>=60){const v=asl.filter(m=>!(m.mv>=1500)).map(m=>EP.stressValue({hr:m.hr,ln:null},base)).filter(x=>x!=null);if(v.length>=60)stress=v.filter(x=>x>=2).length/v.length*100}}catch(e){}
   const wakes5=(sl.wakes||[]).filter(w=>w.min>=5).length,waso=Math.max(0,sl.inBedMin-sl.asleepMin);
@@ -1592,9 +1608,10 @@ async function finishSleep(key,sl,mins,prevStrain,final){
   const own=Object.values(SLEEPS).filter(s=>s.id!==key&&s.end<sl.start&&s.end>sl.start-30*D&&s.hrv).map(s=>({id:s.id,end:s.end,hrv:s.hrv,rhr:s.rhr}));
   /* fehlende Nächte mit den Werten aus dem WHOOP-Export ergänzen (nur als Vergleichsbasis) */
   const have=new Set(own.map(s=>s.id)),wref=(WREF||[]).filter(r=>r.d<key&&r.d>=EP.dayKey(sl.start-30*D)&&r.hrv&&!have.has(r.d)).map(r=>({id:r.d,end:r.wake||0,hrv:r.hrv,rhr:r.rhr,w:1}));
-  const base=own.concat(wref).sort((a,b)=>a.id<b.id?1:-1).slice(0,12);
+  /* Basis = die letzten 14 Nächte (Anpassung an 350 WHOOP-Tage: 14 Nächte trifft WHOOP am besten), HRV als geometrisches Mittel (HRV ist log-normal verteilt) */
+  const base=own.concat(wref).sort((a,b)=>a.id<b.id?1:-1).slice(0,14);
   sl.baseN=base.length;sl.baseWhoop=base.filter(b=>b.w).length;
-  const brh=base.filter(b=>b.rhr);sl.score=EP.recovery({hrv:sl.hrv,rhr:sl.rhr,hrvMean:base.length>=3?EP.mean(base.map(b=>b.hrv)):null,rhrMean:brh.length>=3?EP.mean(brh.map(b=>b.rhr)):null});
+  const brh=base.filter(b=>b.rhr);sl.score=EP.recovery({hrv:sl.hrv,rhr:sl.rhr,hrvMean:base.length>=3?Math.exp(EP.mean(base.map(b=>Math.log(b.hrv)))):null,rhrMean:brh.length>=3?EP.mean(brh.map(b=>b.rhr)):null});
   sl.baseHrv=base.length>=3?EP.mean(base.map(s=>s.hrv)):null;sl.baseRhr=base.length>=3?EP.mean(base.filter(s=>s.rhr).map(s=>s.rhr)):null;
   sl.final=!!final||sl.manual;
   if(!L.demo&&(sl.final||sl.manual)){await DB.put("sleeps",sl);SLEEPS[key]=sl;const r=Object.values(SLEEPS).filter(s=>s.rhr).sort((a,b)=>b.end-a.end).slice(0,7).map(s=>s.rhr);if(r.length)AUTO_REST=Math.round(EP.mean(r))}
@@ -1807,7 +1824,7 @@ async function renderSteps(d){d=d||await computeDay(DAY);const goal=stepGoal(),f
    $("whoWeek").innerHTML=has?wk+' <span class="unit">/ 150 Min.</span>':"–";$("whoFill").style.width=(has?Math.min(100,wk/150*100):0)+"%"}
   $("actMin").innerHTML=d.mins.length?(d.actMin>=60?Math.floor(d.actMin/60)+' <span class="unit">Std.</span> ':"")+(d.actMin%60)+' <span class="unit">Min.</span>':"–";
   $("stepsFill").style.width=(d.steps!=null?Math.min(100,d.steps/goal*100):0)+"%";
-  if(STRANGE===0){const pts=[];for(let hh=0;hh<24;hh++){const ms=d.mins.filter(m=>m.t>=d.d0+hh*H&&m.t<d.d0+(hh+1)*H&&m.steps!=null);pts.push({x:d.d0+hh*H,y:ms.length?Math.round(ms.reduce((a,m)=>a+m.steps,0)*STEP_K):null})}
+  if(STRANGE===0){const pts=[],wsm=walkStepMap(d.mins);for(let hh=0;hh<24;hh++){const ms=d.mins.filter(m=>m.t>=d.d0+hh*H&&m.t<d.d0+(hh+1)*H&&m.steps!=null);pts.push({x:d.d0+hh*H,y:ms.length?Math.round(ms.reduce((a,m)=>a+(wsm.get(m.t)||0),0)*STEP_K):null})}
     const v=pts.filter(p=>p.y);const top=v.length?v.reduce((a,b)=>b.y>a.y?b:a):null;
     $("stepsLeg").textContent=top?"Schritte pro Stunde · aktivste Stunde "+pad2(new Date(top.x).getHours())+":00 Uhr mit "+f(top.y):"";
     barChart($("fSteps"),pts,{color:C.strain,xlab:x=>pad2(new Date(x).getHours()),fmt:v=>f(v),tip:v=>f(v)+" Schritte",tick:kfmt,empty:"Keine Schritte für diesen Tag"});return}
@@ -2217,7 +2234,7 @@ function onDisc(){log("·","Verbindung getrennt");flushMinute();if(SY.on){flushH
   if(BLE.manual||S.re!=="1"){setConn("off","Verbinden");return}
   const delays=[1,2,4,8,15,30];if(BLE.tries>=delays.length){setConn("off","Getrennt – tippen");toast("Strap nicht erreichbar");return}
   const d=delays[BLE.tries++];setConn("wait","Neu verbinden …");setTimeout(()=>{if(BLE.manual)return;attach().catch(e=>{log("!","Reconnect: "+e.message);onDisc()})},d*1000)}
-async function disconnect(){BLE.manual=true;try{if(BLE.decoder)await BLE.decoder.stop()}catch(e){}try{BLE.device&&BLE.device.gatt.disconnect()}catch(e){}setConn("off","Verbinden")}
+async function disconnect(){BLE.manual=true;try{await BLE.decoder&&BLE.decoder.stop()}catch(e){}try{BLE.device&&BLE.device.gatt.disconnect()}catch(e){}setConn("off","Verbinden")}
 $("connBtn").onclick=connect;
 $("bcBtn").onclick=async()=>{if(!(BLE.decoder instanceof WhoopDecoder)){toast("Verbinde dich zuerst mit dem WHOOP-Decoder.");return}
   try{await BLE.decoder.send(EP.CMD.TOGGLE_GENERIC_HR_PROFILE,[1]);toast("HF-Broadcast eingeschaltet")}catch(e){toast("Fehlgeschlagen: "+e.message)}};
@@ -2831,7 +2848,7 @@ $("dbgCopy").onclick=async()=>{try{await navigator.clipboard.writeText("Eigenpul
 (()=>{const t=EP.hex(EP.buildCmd(8,14,[1]))==="aa0800a823080e016c935474";$("selfTest").textContent="Protokoll-Selbsttest (CRC8/CRC32 gegen Referenz-Frame): "+(t?"bestanden ✓":"FEHLGESCHLAGEN");$("selfTest").style.color=t?"":"var(--red)"})();
 
 /* Backup */
-async function backupJson(){const o={app:"eigenpuls",version:VERSION,exported:new Date().toISOString(),settings:Object.assign({},S,{icuKey:undefined,ghToken:undefined,ghGist:undefined})};for(const s of Object.keys(STORES))o[s]=await DB.all(s);return JSON.stringify(o)}
+async function backupJson(){const o={app:"eigenpuls",version:VERSION,exported:new Date().toISOString(),settings:Object.assign({},S,{icuKey:undefined,ghToken:undefined})};for(const s of Object.keys(STORES))o[s]=await DB.all(s);return JSON.stringify(o)}
 $("expBtn").onclick=async()=>{const data=await backupJson(),fn="eigenpuls-backup-"+EP.dayKey(Date.now())+".json";
   try{if(window.claude&&window.claude.use){const dl=await window.claude.use("downloads");if(dl){await dl.save({filename:fn,data});return}}}catch(e){toast("Download abgelehnt – nutze „Backup kopieren“");return}
   try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=fn;document.body.appendChild(a);a.click();a.remove();toast("Backup heruntergeladen")}catch(e){toast("Download nicht möglich – nutze „Backup kopieren“")}};
