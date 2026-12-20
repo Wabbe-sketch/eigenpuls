@@ -990,7 +990,9 @@ var EP = (function(){
     bouts.forEach(function(b){var gap=g?b.start-g.end:0,gu=g&&anyGet(g.li,b.si);
       if(g&&gap<=90*60e3&&(!gu||(gap<=30*60e3&&b.n>=45))){g.end=b.end;g.n+=b.n;g.li=b.li}else{if(g)groups.push(g);g={start:b.start,end:b.end,n:b.n,li:b.li,si:b.si}}});
     groups.push(g);
-    for(var gi=0;gi<groups.length-1;){var A=groups[gi],B=groups[gi+1];if(B.start-A.end<=60*60e3&&A.n>=60&&B.n>=45){A.end=B.end;A.n+=B.n;A.li=B.li;groups.splice(gi+1,1)}else gi++}
+    /* Unruhige Nacht (z. B. ins Kinderzimmer umziehen und dort weiterdösen): auch ein kurzes ruhiges Stück (≥ 15 Min.) gehört dazu, wenn danach binnen 60 Min. wieder längerer Schlaf folgt */
+    for(var gi=0;gi<groups.length-1;){var A=groups[gi],B=groups[gi+1],C=groups[gi+2],nearC=C&&C.start-B.end<=60*60e3&&C.n>=45;
+      if(B.start-A.end<=60*60e3&&A.n>=60&&(B.n>=45||(B.n>=15&&nearC))){A.end=B.end;A.n+=B.n;A.li=B.li;groups.splice(gi+1,1)}else gi++}
     var best=null;groups.forEach(function(x){if(!best||x.n>best.n)best=x});
     var idx=[];for(i=0;i<n;i++)if(m[i].t>=best.start&&m[i].t<best.end)idx.push(i);
     var aw={};idx.forEach(function(j){if(mv[j]>=2500||(m[j].steps||0)>=60||(sm[j]>=hThr&&!(mmed[j]<300&&sm[j]<low*1.5)))aw[j]=1});
@@ -1518,11 +1520,11 @@ let WREF=[];
 const whoopFor=k=>WREF.find(r=>r.d===k)||null;
 /* Schlaf der Nacht, die am Tag d0 endet (Fenster 18:00 Vortag – 14:00), erkennen bzw. aus dem Speicher holen */
 async function sleepOf(d0,mins,prevStrain){const key=EP.dayKey(d0),now=Date.now();let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==13))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==14))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
     mins=mins||await DB.range("minutes",d0-D,d0+D);
     const dayRef=mins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:13,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:14,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null}
   return sl}
 /* Physiologischer Tag wie bei WHOOP: vom Einschlafen in der Nacht, die an d0 endet, bis zum Einschlafen in der nächsten Nacht.
