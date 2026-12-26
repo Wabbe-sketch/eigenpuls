@@ -977,8 +977,8 @@ var EP = (function(){
       if(m[i].t<winStart+15*36e5&&!((m[i].steps||0)>=10))cq.push(sm[i])}
     var low=pct(cq.length>=90?cq:sm,0.1),hThr=low*1.3;
     /* Nachts kurz aufstehen (Toilette, Kind, krank) und binnen 60 Min. wieder ruhig liegen = dieselbe Nacht mit Wachphase, nicht Schlafende (WHOOP 13.12.) */
-    /* Sehr ruhig liegen (Median-Bewegung < 300) zählt auch bei erhöhtem Puls als Schlaf – z. B. bei Fieber liegt der Nachtpuls 10–20 % höher (Abgleich WHOOP 13.12.) */
-    var still=[];for(i=0;i<n;i++)still.push(mmed[i]<500&&rn[i]<6&&(sm[i]<hThr||(mmed[i]<300&&sm[i]<low*1.5)));
+    /* (Die Fieber-Ausnahme – ruhiges Liegen mit hohem Puls zählt als Schlaf – ist wieder entfernt: sie hat abendliches ruhiges Liegen auf dem Sofa als Schlaf gezählt, Marven 25.12. Celines kranke Nacht bleibt dank der Nacht-Zusammenführung richtig.) */
+    var still=[];for(i=0;i<n;i++)still.push(mmed[i]<500&&rn[i]<6&&sm[i]<hThr);
     var getup=[];for(i=0;i<n;i++){var big=0,stp=0;for(k=i;k<Math.min(n,i+10);k++){if(mv[k]>=5000)big++;stp+=m[k].steps||0}getup.push(big>=4||stp>=150)}
     var anyGet=function(a,b){for(var j=a;j<b;j++)if(getup[j])return true;return false};
     var bouts=[],cur=null;
@@ -992,16 +992,26 @@ var EP = (function(){
     groups.push(g);
     /* Unruhige Nacht (z. B. ins Kinderzimmer umziehen und dort weiterdösen): auch ein kurzes ruhiges Stück (≥ 15 Min.) gehört dazu, wenn danach binnen 60 Min. wieder längerer Schlaf folgt */
     for(var gi=0;gi<groups.length-1;){var A=groups[gi],B=groups[gi+1],C=groups[gi+2],nearC=C&&C.start-B.end<=60*60e3&&C.n>=45;
-      if(B.start-A.end<=60*60e3&&A.n>=60&&(B.n>=45||(B.n>=15&&nearC))){A.end=B.end;A.n+=B.n;A.li=B.li;groups.splice(gi+1,1)}else gi++}
+      if(A.n>=60&&((B.start-A.end<=60*60e3&&(B.n>=45||(B.n>=15&&nearC)))||(B.start-A.end<=90*60e3&&B.n>=90))){A.end=B.end;A.n+=B.n;A.li=B.li;groups.splice(gi+1,1)}else gi++}
     var best=null;groups.forEach(function(x){if(!best||x.n>best.n)best=x});
     var idx=[];for(i=0;i<n;i++)if(m[i].t>=best.start&&m[i].t<best.end)idx.push(i);
-    var aw={};idx.forEach(function(j){if(mv[j]>=2500||(m[j].steps||0)>=60||(sm[j]>=hThr&&!(mmed[j]<300&&sm[j]<low*1.5)))aw[j]=1});
+    var aw={};idx.forEach(function(j){if(mv[j]>=2500||(m[j].steps||0)>=60||sm[j]>=hThr)aw[j]=1});
     var run=[];idx.concat([-1]).forEach(function(j){if(j>=0&&!still[j])run.push(j);else{if(run.length>=15)run.forEach(function(x){aw[x]=1});run=[]}});
     var wl=Object.keys(aw).map(Number).sort(function(a,b){return a-b}),wakes=[],ws=null,wp=null;
     wl.forEach(function(j){if(ws!=null&&j-wp<=5){wp=j;return}if(ws!=null)wakes.push({s:m[ws].t,e:m[wp].t+60e3});ws=j;wp=j});if(ws!=null)wakes.push({s:m[ws].t,e:m[wp].t+60e3});
     var inBed=Math.round((best.end-best.start)/60e3),asleep=Math.max(0,idx.length-wl.length);
     return {start:best.start,end:best.end,asleepMin:asleep,inBedMin:inBed,thr:hThr,mvUsed:true,wakeMin:wl.length,
       wakes:wakes.map(function(w){var mn=Math.round((w.e-w.s)/60e3);return {s:w.s,e:w.e,min:mn,walk:false}})}}
+  /* Nickerchen am Tag: mindestens 30 Min. sehr ruhig (Bewegung im 15-Min.-Median < 350, kaum Unruhe) und Puls unter 1,2 × deinem Nacht-Tiefstwert (10.-Perzentil des Schlafpulses).
+     Teile mit ≤ 20 Min. Pause = ein Nickerchen. Abgleich mit Celines WHOOP-Nickerchen (7 von 7 gefunden) und Marven 26.12. */
+  function detectNaps(mins,from,to,low){var m=mins.filter(function(x){return x.t>=from&&x.t<to&&x.hr>0}).sort(function(a,b){return a.t-b.t}),n=m.length,i,k;if(n<30||!low)return [];
+    var hr=m.map(function(x){return x.hr}),mv=m.map(function(x){return x.mv||0}),thr=low*1.2,parts=[],cur=null;
+    for(i=0;i<n;i++){var a=Math.max(0,i-7),b=Math.min(n,i+8),w=mv.slice(a,b),c=0;for(k=0;k<w.length;k++)if(w[k]>=1000)c++;
+      if(!(median(w)<350&&c<6&&median(hr.slice(a,b))<thr))continue;
+      if(cur&&m[i].t-cur.last<=10*60e3){cur.last=m[i].t;cur.n++}else{if(cur)parts.push(cur);cur={start:m[i].t,last:m[i].t,n:1}}}
+    if(cur)parts.push(cur);parts=parts.filter(function(p){return p.n>=30});
+    var out=[];parts.forEach(function(p){var L=out[out.length-1];if(L&&p.start-L.end<=20*60e3){L.end=p.last+60e3;L.min+=p.n}else out.push({start:p.start,end:p.last+60e3,min:p.n})});
+    return out}
   function detectSleep(mins,winStart,winEnd,dayRef){
     var m=mins.filter(function(x){return x.t>=winStart&&x.t<winEnd&&x.hr>0});if(m.length<90)return null;
     var sm=m.map(function(x,i){return median(m.slice(Math.max(0,i-7),i+8).map(function(y){return y.hr}))});
@@ -1269,7 +1279,7 @@ var EP = (function(){
     return out;
   }
   return {sleepScoreW:sleepScoreW,sleepScore:sleepScore,zoneHRR:zoneHRR,hrvSeries:hrvSeries,perfColor:perfColor,alarmBody5:alarmBody5,R22FLAGS:R22FLAGS,configPayload:configPayload,clockPayload:clockPayload,W5:W5,crc16:crc16,buildCmd5:buildCmd5,buildAck5:buildAck5,FrameReader5:FrameReader5,cycleModel:cycleModel,phaseOf:phaseOf,dnum:dnum,dkey:dkey,tempShift:tempShift,sleepPlan:sleepPlan,todMin:todMin,stressBase:stressBase,stressValue:stressValue,stressLevel:stressLevel,lnRmssdByMinute:lnRmssdByMinute,W:W,PT:PT,CMD:CMD,EVT:EVT,crc8:crc8,crc32:crc32,u32:u32,buildCmd:buildCmd,buildAck:buildAck,buildAlarm:buildAlarm,nextAlarmTs:nextAlarmTs,repeatText:repeatText,le32:le32,FrameReader:FrameReader,parseRealtime:parseRealtime,parseHistorical:parseHistorical,parseMeta:parseMeta,motionOf:motionOf,StepEstimator:StepEstimator,parseStdHr:parseStdHr,hex:hex,
-    mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
+    mean:mean,sd:sd,median:median,pct:pct,cleanRR:cleanRR,rmssd:rmssd,analyzeCheck:analyzeCheck,detectSleep:detectSleep,detectNaps:detectNaps,awakeMinutes:awakeMinutes,nightMetrics:nightMetrics,baselineOf:baselineOf,recovery:recovery,recColor:recColor,
     trimpStep:trimpStep,parseFIT:parseFIT,finishWorkout:finishWorkout,toMinutes:toMinutes,detectWorkouts:detectWorkouts,corr:corr,compareHr:compareHr,mergeHr:mergeHr,hrvTrend:hrvTrend,sri:sri,stageNight:stageNight,STAGE_IDEAL:STAGE_IDEAL,strain:strain,strainLabel:strainLabel,strainTarget:strainTarget,zoneOf:zoneOf,bmr:bmr,activeKcal:activeKcal,sleepNeed:sleepNeed,dayKey:dayKey,insights:insights};
 })();
 if(typeof module!=="undefined")module.exports=EP;
@@ -1520,11 +1530,11 @@ let WREF=[];
 const whoopFor=k=>WREF.find(r=>r.d===k)||null;
 /* Schlaf der Nacht, die am Tag d0 endet (Fenster 18:00 Vortag – 14:00), erkennen bzw. aus dem Speicher holen */
 async function sleepOf(d0,mins,prevStrain){const key=EP.dayKey(d0),now=Date.now();let sl=SLEEPS[key];
-  if(!sl||(!sl.manual&&(!sl.final||sl.v!==14))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
+  if(!sl||(!sl.manual&&(!sl.final||sl.v!==15))){const ws=d0-6*H,we=d0+14*H;if(now<ws+90*60e3)return sl&&sl.manual?sl:null;
     mins=mins||await DB.range("minutes",d0-D,d0+D);
     const dayRef=mins.filter(m=>m.t>=d0-D+10*H&&m.t<d0-6*H).map(m=>m.hr);
     const det=EP.detectSleep(mins,ws,we,dayRef.length>60?EP.pct(dayRef,0.5):0);
-    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:14,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
+    if(det)sl=await finishSleep(key,{id:key,start:det.start,end:det.end,thr:det.thr,inBedMin:det.inBedMin,asleepMin:det.asleepMin,wakes:det.wakes,v:15,manual:false},mins,prevStrain||0,now>we||now>det.end+2*H);
     else if(sl&&!sl.manual)sl=null}
   return sl}
 /* Physiologischer Tag wie bei WHOOP: vom Einschlafen in der Nacht, die an d0 endet, bis zum Einschlafen in der nächsten Nacht.
@@ -1565,7 +1575,8 @@ async function computeDay(d0,deep){
   /* Die Schritt-Schätzung aus den 1-Hz-Lagedaten des Straps zählt jede rhythmische Armbewegung mit (Kind tragen, Haushalt) –
      im Vergleich mit WHOOP etwa 7-fach zu hoch. Bis eine bessere Schätzung kalibriert ist: Faktor STEP_K (an WHOOP angeglichen). */
   const stepMins=dayMins.filter(m=>m.steps!=null),wsm=walkStepMap(dayMins),steps=stepMins.length?Math.round([...wsm.values()].reduce((a,v)=>a+v,0)*STEP_K):null;
-  const out={key,d0,cs,ce,open:ce>=now-60e3,auto,mins:dayMins,steps,actMin,modMin,vigMin,whoMin,trimp,strain:st,kcal,kcalPas,kcalAct,elapsed,zones,maxH,sleep:sl,rec,recSrc,hrv,rhr,chk,ses,tags:chk?chk.tags||[]:[]};
+  const naps=sl&&sl.thr?EP.detectNaps(dayMins,sl.end+15*60e3,Math.min(ce,now),sl.lowHr||sl.thr/1.3):[];
+  const out={key,d0,cs,ce,naps,open:ce>=now-60e3,auto,mins:dayMins,steps,actMin,modMin,vigMin,whoMin,trimp,strain:st,kcal,kcalPas,kcalAct,elapsed,zones,maxH,sleep:sl,rec,recSrc,hrv,rhr,chk,ses,tags:chk?chk.tags||[]:[]};
   DAYCACHE.set(key,out);return out;
 }
 function stagesFor(sl,mins,rrRows){const s=EP.stageNight(mins,rrRows,sl.start,sl.end,sl.thr);if(!s)return null;
@@ -1586,7 +1597,10 @@ async function finishSleep(key,sl,mins,prevStrain,final){
   if(sl.manual){sl.inBedMin=Math.round((sl.end-sl.start)/60e3);const have=mins.filter(m=>m.t>=sl.start&&m.t<sl.end).length;sl.asleepMin=have>30&&sl.thr!=null?sl.inBedMin-EP.awakeMinutes(mins,sl.start,sl.end,sl.thr):sl.inBedMin}
   const prevS=Object.values(SLEEPS).filter(s=>s.id!==key&&s.end<sl.start&&s.end>sl.start-8*D).sort((a,b)=>b.end-a.end).slice(0,7);
   sl.need=EP.sleepNeed(+S.need||7.5,prevStrain,prevS.map(s=>Math.max(0,(s.need||450)-s.asleepMin)));
+  /* Nickerchen seit der letzten Nacht verringern den Schlafbedarf (wie bei WHOOP), höchstens um die Hälfte */
+  sl.napMin=0;if(prevS[0]&&prevS[0].thr&&!sl.manual){EP.detectNaps(mins,prevS[0].end+15*60e3,sl.start-30*60e3,prevS[0].lowHr||prevS[0].thr/1.3).forEach(n=>sl.napMin+=n.min);if(sl.napMin)sl.need=Math.max(Math.round(sl.need/2),sl.need-sl.napMin)}
   sl.eff=Math.round(sl.asleepMin/Math.max(1,sl.inBedMin)*100);
+  {const sh=mins.filter(m=>m.t>=sl.start&&m.t<sl.end&&m.hr>0).map(m=>m.hr);sl.lowHr=sh.length>=60?EP.pct(sh,0.1):null}
   sl.hrv=nm.hrv!=null?+nm.hrv.toFixed(1):null;sl.rhr=nm.rhr!=null?Math.round(nm.rhr):null;sl.hrvWindows=nm.hrvWindows;
   sl.stages=stagesFor(sl,mins,rrRows);
   /* Schlafqualität: Dauer, Effizienz, Durchschlafen, Regelmäßigkeit, Tief+REM, Schlafstress */
@@ -1699,6 +1713,8 @@ const toLocalInput=ts=>{const d=new Date(ts-new Date(ts).getTimezoneOffset()*6e4
 async function renderSleep(){const d=await computeDay(DAY),sl=d.sleep;$("slDate").textContent="Nacht auf "+fmtDate(DAY,{weekday:"long",day:"numeric",month:"long"});
   ring($("rSleep"),sl?sl.perf/100:0,sl?EP.perfColor(sl.perf):C.dim,sl?sl.perf:"–",sl?"%":"");
   renderSleepParts(sl);
+  {let el=$("slNaps");if(!el){el=document.createElement("div");el.id="slNaps";el.style.textAlign="left";el.style.marginTop="6px";$("slParts").after(el)}
+    el.innerHTML=(d.naps||[]).map(n=>'<div class="anr"><span>Nickerchen</span><b class="num">'+fmtHM(n.min)+'</b><em>'+fmtTime(n.start)+'–'+fmtTime(n.end)+' · senkt den Schlafbedarf der nächsten Nacht</em></div>').join("")}
   {const w=whoopFor(EP.dayKey(DAY));let el=$("slWhoop");if(!el){el=document.createElement("p");el.id="slWhoop";el.className="sub";el.style.margin="8px 0 0";$("slParts").after(el)}
     el.textContent=w&&w.sleep?"WHOOP: "+fmtTime(w.sleep)+"–"+fmtTime(w.wake)+" · "+fmtHM(w.asleep)+" h Schlaf · Leistung "+w.perf+" % · Effizienz "+w.eff+" % · Leicht "+fmtHM(w.light)+" · Tief "+fmtHM(w.deep)+" · REM "+fmtHM(w.rem)+" · Wach "+fmtHM(w.awake):""}
   const sr=await sriFor(DAY);
